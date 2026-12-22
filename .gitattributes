@@ -1,0 +1,14 @@
+# Fins de ligne : LF dans le dépôt et dans la copie de travail, pour que
+# les scripts SQL et shell fonctionnent tels quels dans le conteneur Linux.
+* text=auto eol=lf
+
+# Les scripts Windows restent en CRLF (PowerShell 5.1 et cmd les préfèrent)
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Fichiers binaires : jamais de conversion
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
