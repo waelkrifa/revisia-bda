@@ -5,6 +5,11 @@
 -- Modèle de référence : docs/modele_donnees.md
 -- =====================================================================
 
+-- La première erreur arrête le script (code retour non nul) au lieu de
+-- provoquer une cascade d'erreurs sur les objets suivants.
+-- Attention : dans SQL*Plus, une ligne terminée par un point-virgule
+-- termine l'instruction, même si c'est un commentaire « -- ».
+WHENEVER SQLERROR EXIT FAILURE
 SET SERVEROUTPUT ON
 SET DEFINE OFF
 
@@ -33,13 +38,6 @@ BEGIN
     END LOOP;
 END;
 /
-
--- À partir d'ici, la première erreur arrête le script (code retour non
--- nul) au lieu de provoquer une cascade d'erreurs sur les objets suivants.
--- Attention : dans SQL*Plus, une ligne terminée par « ; » termine
--- l'instruction, même si c'est un commentaire « -- ». Ne jamais finir un
--- commentaire placé dans une instruction par un point-virgule.
-WHENEVER SQLERROR EXIT FAILURE
 
 -- ---------------------------------------------------------------------
 -- Choix communs à toutes les tables :

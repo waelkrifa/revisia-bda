@@ -2,7 +2,7 @@
 -- RevisIA - 00_creer_utilisateur.sql
 -- Exécuté automatiquement par le conteneur Docker (en tant que SYS)
 -- lors de la PREMIÈRE création de la base.
--- L'utilisateur REVISIA est déjà créé par l'image (variable APP_USER) ;
+-- L'utilisateur REVISIA est déjà créé par l'image (variable APP_USER),
 -- ce script lui donne les privilèges nécessaires au projet.
 -- =====================================================================
 
