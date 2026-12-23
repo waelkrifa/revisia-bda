@@ -1,0 +1,173 @@
+### RevisIA – requêtes de test (extension VS Code « REST Client »)
+# Lancer l'API : cd backend ; .venv\Scripts\activate ; uvicorn app.main:app --reload --port 8000
+# Comptes de test : amine@revisia.tn / sarra@revisia.tn / admin@revisia.tn, mot de passe Revisia2026
+
+@api = http://localhost:8000
+
+### Santé de l'API et de la base
+GET {{api}}/health
+
+### Configuration publique (mode démo)
+GET {{api}}/config
+
+### Connexion (copier access_token dans @jeton)
+# @name login
+POST {{api}}/auth/connexion
+Content-Type: application/json
+
+{"email": "amine@revisia.tn", "mot_de_passe": "Revisia2026"}
+
+###
+@jeton = {{login.response.body.access_token}}
+
+### Inscription
+POST {{api}}/auth/inscription
+Content-Type: application/json
+
+{"nom": "Nouvel Étudiant", "email": "nouvel.etudiant@revisia.tn", "mot_de_passe": "MotDePasse1"}
+
+### Utilisateur courant
+GET {{api}}/auth/moi
+Authorization: Bearer {{jeton}}
+
+### Matières (v_progression_matiere)
+GET {{api}}/matieres
+Authorization: Bearer {{jeton}}
+
+### Matières à revoir
+GET {{api}}/matieres?statut=A_REVOIR
+Authorization: Bearer {{jeton}}
+
+### Créer une matière
+POST {{api}}/matieres
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{"nom": "Algorithmique", "couleur": "#15803D"}
+
+### Supprimer une matière (ORA-20043 -> 400 si elle n'est pas à moi)
+DELETE {{api}}/matieres/3
+Authorization: Bearer {{jeton}}
+
+### Documents
+GET {{api}}/documents
+Authorization: Bearer {{jeton}}
+
+### Un document
+GET {{api}}/documents/1
+Authorization: Bearer {{jeton}}
+
+### Créer un document (EN_ATTENTE)
+POST {{api}}/documents
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{"matiere_id": 1, "titre": "Cours sur les triggers", "type_source": "MD"}
+
+### Importer un fichier dans un document existant
+POST {{api}}/documents/4/importer
+Authorization: Bearer {{jeton}}
+Content-Type: multipart/form-data; boundary=limite
+
+--limite
+Content-Disposition: form-data; name="fichier"; filename="exemple_cours.md"
+Content-Type: text/markdown
+
+< ../../docs/exemple_cours.md
+--limite--
+
+### Créer et importer en une fois (zone de dépôt)
+POST {{api}}/documents/importer
+Authorization: Bearer {{jeton}}
+Content-Type: multipart/form-data; boundary=limite
+
+--limite
+Content-Disposition: form-data; name="matiere_id"
+
+1
+--limite
+Content-Disposition: form-data; name="fichier"; filename="exemple_cours.md"
+Content-Type: text/markdown
+
+< ../../docs/exemple_cours.md
+--limite--
+
+### Passages d'un document
+GET {{api}}/documents/1/passages
+Authorization: Bearer {{jeton}}
+
+### Supprimer un document
+DELETE {{api}}/documents/4
+Authorization: Bearer {{jeton}}
+
+### Tableau de bord
+GET {{api}}/stats/tableau-bord
+Authorization: Bearer {{jeton}}
+
+### Progression par matière
+GET {{api}}/stats/matieres
+Authorization: Bearer {{jeton}}
+
+### Statistiques globales (vue matérialisée)
+GET {{api}}/stats/globales
+Authorization: Bearer {{jeton}}
+
+### Générer une fiche
+POST {{api}}/documents/1/fiche
+Authorization: Bearer {{jeton}}
+
+### Générer un QCM
+POST {{api}}/documents/1/qcm
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{"nb_questions": 5, "difficulte": "MOYEN"}
+
+### Expliquer
+POST {{api}}/documents/1/expliquer
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{"question": "Pourquoi utiliser HAVING plutôt que WHERE ?"}
+
+### QCM sans les bonnes réponses
+GET {{api}}/qcm/1
+Authorization: Bearer {{jeton}}
+
+### Démarrer une tentative
+# @name tentative
+POST {{api}}/qcm/1/tentatives
+Authorization: Bearer {{jeton}}
+
+###
+@tid = {{tentative.response.body.tentative_id}}
+
+### Répondre (question 1, choix 2 = bonne réponse)
+POST {{api}}/tentatives/{{tid}}/reponses
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{"question_id": 1, "choix_id": 2}
+
+### Terminer (score + correction)
+POST {{api}}/tentatives/{{tid}}/terminer
+Authorization: Bearer {{jeton}}
+
+### Cartes du jour
+GET {{api}}/revision/aujourdhui
+Authorization: Bearer {{jeton}}
+
+### Noter une carte (SM-2)
+POST {{api}}/revision/cartes/2
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{"qualite": 4}
+
+### Paramètres
+GET {{api}}/parametres
+Authorization: Bearer {{jeton}}
+
+### Base de données (admin)
+GET {{api}}/admin/resume
+Authorization: Bearer {{jeton}}
