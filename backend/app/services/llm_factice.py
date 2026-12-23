@@ -19,6 +19,9 @@ peut être fait comme mais donc car si tout tous toute toutes une deux même aus
 def _phrases(texte: str) -> list[str]:
     texte = re.sub(r"```.*?```", " ", texte, flags=re.S)        # sans les blocs de code
     texte = re.sub(r"^#+\s.*$", " ", texte, flags=re.M)          # sans les titres
+    # sans les lignes courtes non ponctuées (sous-titres, en-têtes de page)
+    texte = "\n".join(l for l in texte.splitlines()
+                      if len(l.strip()) > 80 or re.search(r"[.!?:»)]\s*$", l.strip()))
     texte = re.sub(r"\s+", " ", texte).strip()
     return [p.strip() for p in _RE_PHRASE.split(texte) if 40 <= len(p.strip()) <= 320]
 
@@ -29,7 +32,7 @@ def _mots(texte: str) -> set[str]:
 
 def _terme_principal(phrase: str) -> str | None:
     """Terme technique de la phrase : mot en MAJUSCULES, sinon mot long."""
-    techniques = re.findall(r"\b(?:[A-Z][A-Z_:0-9-]{2,}|ORA-\d{5})\b", phrase)
+    techniques = [t for t in re.findall(r"\b[A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*\b", phrase) if len(t) >= 3 and t not in ("ORA", "PL")]
     if techniques:
         return max(techniques, key=len)
     longs = [m for m in re.findall(r"\b[a-zà-ÿ]{8,}\b", phrase) if m.lower() not in _MOTS_VIDES]
@@ -41,7 +44,9 @@ def fiche(titre_document: str, passages: list[dict]) -> str:
     lignes = [f"# Fiche : {titre_document}", "", "## Définitions"]
     vus = set()
     for p in passages[:4]:
-        for ph in _phrases(p["CONTENU"]):
+        # une définition contient en général « est » ou « sont »
+        phrases = sorted(_phrases(p["CONTENU"]), key=lambda ph: (" est " not in ph and " sont " not in ph))
+        for ph in phrases:
             terme = _terme_principal(ph)
             if terme and terme not in vus:
                 vus.add(terme)
@@ -87,7 +92,9 @@ def qcm(titre_document: str, passages: list[dict], nb_questions: int, difficulte
     for p, ph, terme in candidats:
         if len(questions) >= nb_questions:
             break
-        autres = [t for t in vocabulaire if t.lower() != terme.lower()]
+        # distracteurs de même nature : termes techniques entre eux, mots courants entre eux
+        technique = terme.isupper()
+        autres = [t for t in vocabulaire if t.lower() != terme.lower() and t.isupper() == technique]
         if terme in deja or len(autres) < 3:
             continue
         deja.add(terme)
