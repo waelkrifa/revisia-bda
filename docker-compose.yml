@@ -3,6 +3,8 @@ services:
     # image complète : le tag 23-slim du 17/11/2026 contenait un FREE.7z vide
     image: gvenzl/oracle-free:23
     container_name: revisia-oracle
+    # relancé automatiquement avec Docker Desktop (après une mise en veille par exemple)
+    restart: unless-stopped
     ports:
       - "1521:1521"
     environment:
