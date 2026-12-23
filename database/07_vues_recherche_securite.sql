@@ -649,7 +649,7 @@ BEGIN
                ORDER BY NAME, TYPE, SEQUENCE) LOOP
         DBMS_OUTPUT.PUT_LINE(r.NAME || ' ' || r.TYPE || ' ligne ' || r.LINE || ' : ' || r.TEXT);
     END LOOP;
-    SELECT COUNT(*) INTO v_nb FROM USER_OBJECTS WHERE STATUS <> 'VALID';
+    SELECT COUNT(*) INTO v_nb FROM USER_OBJECTS WHERE STATUS <> 'VALID' AND OBJECT_TYPE <> 'MATERIALIZED VIEW';
     IF v_nb > 0 THEN
         RAISE_APPLICATION_ERROR(-20099, v_nb || ' objet(s) invalide(s) dans le schéma');
     END IF;

@@ -147,7 +147,10 @@ CREATE OR REPLACE PACKAGE BODY pkg_admin AS
             RAISE_APPLICATION_ERROR(c_err_reserve_admin, 'Action réservée aux administrateurs');
     END verifier_admin;
 
-    -- tables de l'application : sans les tables internes de l'index
+    -- Objets invalides : la vue matérialisée est exclue, car Oracle la
+    -- marque INVALID dès qu'une de ses tables change (elle est seulement
+    -- périmée, et redevient VALID au prochain rafraîchissement).
+    -- Tables de l'application : sans les tables internes de l'index
     -- vectoriel (VECTOR$...) ni celle de la vue matérialisée
     FUNCTION resume RETURN SYS_REFCURSOR IS
         v_curseur SYS_REFCURSOR;
@@ -159,7 +162,7 @@ CREATE OR REPLACE PACKAGE BODY pkg_admin AS
                    (SELECT COUNT(*) FROM USER_OBJECTS WHERE OBJECT_TYPE = 'PACKAGE')      AS NB_PACKAGES,
                    (SELECT COUNT(*) FROM USER_OBJECTS WHERE OBJECT_TYPE = 'TRIGGER')      AS NB_TRIGGERS,
                    (SELECT COUNT(*) FROM USER_OBJECTS WHERE OBJECT_TYPE IN ('VIEW', 'MATERIALIZED VIEW')) AS NB_VUES,
-                   (SELECT COUNT(*) FROM USER_OBJECTS WHERE STATUS <> 'VALID')            AS NB_INVALIDES
+                   (SELECT COUNT(*) FROM USER_OBJECTS WHERE STATUS <> 'VALID' AND OBJECT_TYPE <> 'MATERIALIZED VIEW')            AS NB_INVALIDES
               FROM DUAL;
         RETURN v_curseur;
     END resume;
@@ -252,7 +255,7 @@ BEGIN
                ORDER BY NAME, TYPE, SEQUENCE) LOOP
         DBMS_OUTPUT.PUT_LINE(r.NAME || ' ' || r.TYPE || ' ligne ' || r.LINE || ' : ' || r.TEXT);
     END LOOP;
-    SELECT COUNT(*) INTO v_nb FROM USER_OBJECTS WHERE STATUS <> 'VALID';
+    SELECT COUNT(*) INTO v_nb FROM USER_OBJECTS WHERE STATUS <> 'VALID' AND OBJECT_TYPE <> 'MATERIALIZED VIEW';
     IF v_nb > 0 THEN
         RAISE_APPLICATION_ERROR(-20099, v_nb || ' objet(s) invalide(s) dans le schéma');
     END IF;

@@ -43,7 +43,7 @@ SET FEEDBACK OFF
 DECLARE
     v_nb_invalides PLS_INTEGER;
 BEGIN
-    SELECT COUNT(*) INTO v_nb_invalides FROM USER_OBJECTS WHERE STATUS <> 'VALID';
+    SELECT COUNT(*) INTO v_nb_invalides FROM USER_OBJECTS WHERE STATUS <> 'VALID' AND OBJECT_TYPE <> 'MATERIALIZED VIEW';
     IF v_nb_invalides > 0 THEN
         RAISE_APPLICATION_ERROR(-20099, v_nb_invalides || ' objet(s) invalide(s)');
     END IF;
