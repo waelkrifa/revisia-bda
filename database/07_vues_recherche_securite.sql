@@ -365,13 +365,17 @@ CREATE OR REPLACE PACKAGE pkg_recherche AS
     -- vecteurs : Oracle signale lui-même qu'en dessous d'environ 10 000
     -- vecteurs, les centroïdes de l'index sont mal calculés et la
     -- précision baisse. RevisIA aura quelques centaines de passages :
-    -- comparer la question à tous les vecteurs (recherche exacte, sans
-    -- APPROX) prend alors quelques millisecondes et donne toujours les
-    -- vrais k plus proches voisins. Le package choisit donc :
+    -- comparer la question à tous les vecteurs (recherche exacte)
+    -- prend alors quelques millisecondes et donne toujours les vrais k
+    -- plus proches voisins. Le package choisit donc :
     --   moins de c_seuil_approx vecteurs  -> recherche EXACTE
     --   au-delà                           -> recherche APPROCHEE (index)
     -- Le paramètre p_mode permet de forcer l'un ou l'autre (mesures de
     -- performance de 08_performance.sql).
+    -- Attention : sous Oracle 23.26, un simple FETCH FIRST (sans mot-clé)
+    -- laisse l'optimiseur passer par l'index IVF dès qu'il existe, donc
+    -- faire une recherche approchée. Seul FETCH EXACT FIRST garantit le
+    -- parcours complet (vérifié par EXPLAIN PLAN dans 08_performance.sql).
     -- -----------------------------------------------------------------
     c_seuil_approx  CONSTANT PLS_INTEGER := 10000;
 
@@ -439,8 +443,8 @@ CREATE OR REPLACE PACKAGE BODY pkg_recherche AS
                 'Mode de recherche inconnu : ' || p_mode);
         END IF;
 
-        -- SQL dynamique : le filtre sur le document et le mot APPROX ne
-        -- sont ajoutés que si besoin. Les valeurs (vecteur, document, k)
+        -- SQL dynamique : le filtre sur le document et le mot APPROX ou
+        -- EXACT ne sont ajoutés que si besoin. Les valeurs (vecteur, document, k)
         -- passent toujours par des variables liées (:v, :doc, :k) et
         -- jamais par concaténation : pas d'injection SQL possible, et
         -- Oracle réutilise le plan d'exécution d'un appel à l'autre.
@@ -458,7 +462,7 @@ CREATE OR REPLACE PACKAGE BODY pkg_recherche AS
          || ' ORDER BY VECTOR_DISTANCE(c.EMBEDDING, :v3, COSINE) '
          || CASE WHEN v_mode = 'APPROCHEE'
                  THEN ' FETCH APPROX FIRST :k ROWS ONLY'
-                 ELSE ' FETCH FIRST :k ROWS ONLY' END;
+                 ELSE ' FETCH EXACT FIRST :k ROWS ONLY' END;
 
         -- liaison par position : une valeur par marqueur, dans l'ordre
         IF p_document_id IS NOT NULL THEN
@@ -696,16 +700,22 @@ END;
 --    à la place de REVISIA_APP, mais uniquement selon leurs règles.
 --    role_admin ajoute la lecture du journal d'audit et des tables.
 -- =====================================================================
--- DROP ROLE IF EXISTS lève ORA-01924 quand le rôle n'existe pas :
--- on interroge donc le dictionnaire avant de supprimer
+-- Les rôles sont créés seulement s'ils manquent (CREATE ROLE n'a pas
+-- de IF NOT EXISTS, et DROP ROLE IF EXISTS lève ORA-01924) : on
+-- interroge le dictionnaire. Ne pas les supprimer permet de relancer ce
+-- script seul sans perdre les droits accordés par 09_parametres.sql.
+-- Les GRANT ci-dessous sont sans effet s'ils existent déjà.
+DECLARE
+    v_nb PLS_INTEGER;
 BEGIN
-    FOR r IN (SELECT ROLE FROM DBA_ROLES WHERE ROLE IN ('ROLE_ETUDIANT', 'ROLE_ADMIN')) LOOP
-        EXECUTE IMMEDIATE 'DROP ROLE ' || r.ROLE;
+    FOR r IN (SELECT 'ROLE_ETUDIANT' AS ROLE FROM DUAL UNION ALL SELECT 'ROLE_ADMIN' FROM DUAL) LOOP
+        SELECT COUNT(*) INTO v_nb FROM DBA_ROLES WHERE ROLE = r.ROLE;
+        IF v_nb = 0 THEN
+            EXECUTE IMMEDIATE 'CREATE ROLE ' || r.ROLE;
+        END IF;
     END LOOP;
 END;
 /
-CREATE ROLE role_etudiant;
-CREATE ROLE role_admin;
 
 -- packages et fonctions appelés par le backend
 GRANT EXECUTE ON pkg_document    TO role_etudiant;
