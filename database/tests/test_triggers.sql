@@ -29,6 +29,11 @@ END;
 /
 ALTER TRIGGER trg_tentative_score ENABLE;
 
+-- compteurs du bilan, repris par lancer_tous_les_tests.sql
+VARIABLE nb_ok    NUMBER
+VARIABLE nb_echec NUMBER
+EXEC :nb_ok := 0; :nb_echec := 0;
+
 PROMPT
 PROMPT === Tests des triggers (parties 1 à 4)
 DECLARE
@@ -47,9 +52,11 @@ DECLARE
     BEGIN
         IF p_condition THEN
             DBMS_OUTPUT.PUT_LINE('OK     ' || p_libelle);
+            :nb_ok := :nb_ok + 1;
         ELSE
             DBMS_OUTPUT.PUT_LINE('ECHEC  ' || p_libelle);
             v_echecs := v_echecs + 1;
+            :nb_echec := :nb_echec + 1;
         END IF;
     END verifier;
 BEGIN
@@ -140,7 +147,7 @@ BEGIN
 
     ROLLBACK;
     IF v_echecs > 0 THEN
-        RAISE_APPLICATION_ERROR(-20999, v_echecs || ' test(s) en échec');
+        DBMS_OUTPUT.PUT_LINE(v_echecs || ' test(s) en échec dans les parties 1 à 4');
     END IF;
 END;
 /
@@ -264,6 +271,18 @@ BEGIN
     END IF;
     DBMS_OUTPUT.PUT_LINE(CHR(10) || 'OK     trigger simple : ' || :nb_ora_04091 || ' instruction(s) sur 2 en ORA-04091');
     DBMS_OUTPUT.PUT_LINE('OK     trigger composé : les 2 instructions réussissent, score = 60');
-    DBMS_OUTPUT.PUT_LINE('Tous les tests des triggers sont passés.');
+    :nb_ok := :nb_ok + 2;
+END;
+/
+
+-- Bilan du script, repris par lancer_tous_les_tests.sql
+SET TERMOUT OFF
+COLUMN c_ok    NEW_VALUE ok_triggers
+COLUMN c_echec NEW_VALUE echec_triggers
+SELECT TO_CHAR(:nb_ok) AS c_ok, TO_CHAR(:nb_echec) AS c_echec FROM DUAL;
+SET TERMOUT ON
+
+BEGIN
+    DBMS_OUTPUT.PUT_LINE(CHR(10) || 'Bilan test_triggers.sql : ' || :nb_ok || ' OK, ' || :nb_echec || ' ECHEC');
 END;
 /

@@ -22,6 +22,11 @@ SET SERVEROUTPUT ON SIZE UNLIMITED
 -- d'objets sans préfixe sont cherchés dans le schéma REVISIA
 ALTER SESSION SET CURRENT_SCHEMA = REVISIA;
 
+-- compteurs du bilan, repris par lancer_tous_les_tests.sql
+VARIABLE nb_ok    NUMBER
+VARIABLE nb_echec NUMBER
+EXEC :nb_ok := 0; :nb_echec := 0;
+
 PROMPT === Tests de sécurité (connecté en REVISIA_APP) ===
 DECLARE
     v_nb      PLS_INTEGER;
@@ -32,9 +37,11 @@ DECLARE
     BEGIN
         IF p_condition THEN
             DBMS_OUTPUT.PUT_LINE('OK     ' || p_libelle);
+            :nb_ok := :nb_ok + 1;
         ELSE
             DBMS_OUTPUT.PUT_LINE('ECHEC  ' || p_libelle);
             v_echecs := v_echecs + 1;
+            :nb_echec := :nb_echec + 1;
         END IF;
     END verifier;
 
@@ -78,9 +85,17 @@ BEGIN
     verifier(v_nb = 1, 'pkg_compte.creer_matiere autorisé et visible dans la vue');
 
     ROLLBACK;
-    IF v_echecs > 0 THEN
-        RAISE_APPLICATION_ERROR(-20098, v_echecs || ' test(s) en échec');
-    END IF;
-    DBMS_OUTPUT.PUT_LINE('Tous les tests de sécurité sont passés.');
+END;
+/
+
+-- Bilan du script, repris par lancer_tous_les_tests.sql
+SET TERMOUT OFF
+COLUMN c_ok    NEW_VALUE ok_securite
+COLUMN c_echec NEW_VALUE echec_securite
+SELECT TO_CHAR(:nb_ok) AS c_ok, TO_CHAR(:nb_echec) AS c_echec FROM DUAL;
+SET TERMOUT ON
+
+BEGIN
+    DBMS_OUTPUT.PUT_LINE(CHR(10) || 'Bilan test_securite.sql : ' || :nb_ok || ' OK, ' || :nb_echec || ' ECHEC');
 END;
 /
