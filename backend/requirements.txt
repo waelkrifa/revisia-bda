@@ -1,0 +1,19 @@
+# API
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+python-multipart==0.0.*
+pydantic==2.*
+python-dotenv==1.*
+# Base Oracle (mode thin : aucun client Oracle à installer)
+oracledb==2.5.*
+# Sécurité : hachage bcrypt et jetons JWT
+# (bcrypt et PyJWT directement : passlib et python-jose ne sont plus maintenus)
+bcrypt==4.2.*
+PyJWT==2.*
+# IA : extraction PDF, embeddings locaux sans PyTorch (ONNX), client LLM
+pypdf==5.*
+fastembed==0.4.*
+openai==1.*
+# Tests
+pytest==8.*
+httpx==0.27.*

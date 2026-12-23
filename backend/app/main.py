@@ -1,0 +1,82 @@
+"""Point d'entrée de l'API RevisIA.
+
+Lancement (depuis /backend, venv activé) :
+    uvicorn app.main:app --reload --port 8000
+"""
+from contextlib import asynccontextmanager
+import importlib
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from . import db
+from .config import get_config
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s : %(message)s")
+log = logging.getLogger("revisia")
+
+# routeurs ajoutés au fur et à mesure (absents = ignorés au démarrage)
+ROUTEURS = ["auth", "matieres", "documents", "stats", "generation",
+            "qcm", "revision", "parametres", "admin"]
+
+
+@asynccontextmanager
+async def cycle_de_vie(_app: FastAPI):
+    db.ouvrir_pool()
+    try:
+        # chargement unique du modèle d'embeddings (s'il est disponible)
+        from .services import embeddings
+        embeddings.charger_modele()
+    except ImportError:
+        pass
+    yield
+    db.fermer_pool()
+
+
+app = FastAPI(title="RevisIA API", version="1.0", lifespan=cycle_de_vie)
+
+app.add_middleware(
+    CORSMiddleware,
+    # Flutter Web en développement (flutter run -d chrome --web-port 5000)
+    allow_origins=get_config().origines_cors,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(db.ErreurMetier)
+async def erreur_metier(_request: Request, exc: db.ErreurMetier):
+    # ORA-200xx : règle métier violée -> 400 avec le message du package
+    return JSONResponse(status_code=400, content={"detail": exc.message, "code": exc.code})
+
+
+@app.get("/health", tags=["système"])
+def health():
+    """Vérifie que l'API joint Oracle avec le compte applicatif."""
+    try:
+        return {"statut": "ok", "base": db.tester_base(), "mode_demo": get_config().mode_demo}
+    except Exception as exc:  # la route doit répondre même si Oracle est arrêté
+        log.exception("Base injoignable")
+        return JSONResponse(status_code=503, content={"statut": "erreur", "detail": str(exc)})
+
+
+@app.get("/config", tags=["système"])
+def config_publique():
+    """Informations non sensibles utiles à l'interface (bandeau mode démo)."""
+    cfg = get_config()
+    return {"mode_demo": cfg.mode_demo,
+            "modele_llm": "IA factice" if cfg.mode_demo else cfg.llm_model,
+            "modele_embeddings": cfg.embedding_model}
+
+
+for nom in ROUTEURS:
+    try:
+        module = importlib.import_module(f".routers.{nom}", __package__)
+    except ModuleNotFoundError as exc:
+        if exc.name and exc.name.endswith(f"routers.{nom}"):
+            continue
+        raise
+    app.include_router(module.router)

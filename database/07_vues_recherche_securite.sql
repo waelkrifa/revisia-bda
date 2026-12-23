@@ -288,6 +288,18 @@ SELECT t.ID AS TENTATIVE_ID, t.UTILISATEUR_ID, qu.ID AS QUESTION_ID,
   LEFT JOIN CHUNK ch  ON ch.ID = qu.CHUNK_SOURCE_ID
  WHERE t.STATUT = 'TERMINEE';
 
+-- Cartes de révision (toutes, dues ou non) avec la matière ------------
+CREATE OR REPLACE VIEW v_cartes AS
+SELECT c.ID AS CARTE_ID, c.UTILISATEUR_ID, c.QUESTION_ID, qu.ENONCE,
+       m.NOM AS MATIERE, m.COULEUR,
+       c.FACILITE, c.INTERVALLE_JOURS, c.REPETITIONS, c.PROCHAINE_DATE,
+       CASE WHEN c.PROCHAINE_DATE <= TRUNC(SYSDATE) THEN 1 ELSE 0 END AS EST_DUE
+  FROM CARTE_REVISION c
+  JOIN QUESTION qu ON qu.ID = c.QUESTION_ID
+  JOIN QCM q       ON q.ID = qu.QCM_ID
+  JOIN DOCUMENT d  ON d.ID = q.DOCUMENT_ID
+  JOIN MATIERE m   ON m.ID = d.MATIERE_ID;
+
 -- =====================================================================
 -- 3. Vue matérialisée des statistiques globales
 --    REFRESH COMPLETE ON DEMAND : recalculée entièrement, uniquement
@@ -716,6 +728,7 @@ GRANT SELECT ON v_qcm_questions       TO role_etudiant;
 GRANT SELECT ON v_qcm_choix           TO role_etudiant;
 GRANT SELECT ON v_tentatives          TO role_etudiant;
 GRANT SELECT ON v_correction          TO role_etudiant;
+GRANT SELECT ON v_cartes              TO role_etudiant;
 GRANT SELECT ON mv_stats_globales     TO role_etudiant;
 
 -- l'administrateur a tout ce qu'a l'étudiant, plus la lecture des tables
