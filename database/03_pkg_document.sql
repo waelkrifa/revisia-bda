@@ -72,8 +72,11 @@ CREATE OR REPLACE PACKAGE pkg_document AS
         p_embeddings   IN  t_tab_texte,
         p_nb_ajoutes   OUT PLS_INTEGER);
 
-    -- Passe le document à INDEXE (il doit avoir au moins un passage)
-    PROCEDURE marquer_indexe (p_document_id IN DOCUMENT.ID%TYPE);
+    -- Passe le document à INDEXE (il doit avoir au moins un passage).
+    -- p_nb_pages : nombre de pages connu après l'extraction (facultatif)
+    PROCEDURE marquer_indexe (
+        p_document_id  IN DOCUMENT.ID%TYPE,
+        p_nb_pages     IN DOCUMENT.NB_PAGES%TYPE DEFAULT NULL);
 
     -- Passe le document à ERREUR (échec d'extraction côté backend)
     PROCEDURE marquer_erreur (p_document_id IN DOCUMENT.ID%TYPE);
@@ -224,7 +227,10 @@ CREATE OR REPLACE PACKAGE BODY pkg_document AS
     END ajouter_chunks;
 
     -- -----------------------------------------------------------------
-    PROCEDURE marquer_indexe (p_document_id IN DOCUMENT.ID%TYPE) IS
+    PROCEDURE marquer_indexe (
+        p_document_id  IN DOCUMENT.ID%TYPE,
+        p_nb_pages     IN DOCUMENT.NB_PAGES%TYPE DEFAULT NULL)
+    IS
         v_nb  PLS_INTEGER;
     BEGIN
         verrouiller_document(p_document_id);
@@ -235,7 +241,10 @@ CREATE OR REPLACE PACKAGE BODY pkg_document AS
                 'Le document ' || p_document_id || ' n''a aucun passage : indexation impossible');
         END IF;
 
-        UPDATE DOCUMENT SET STATUT = 'INDEXE' WHERE ID = p_document_id;
+        UPDATE DOCUMENT
+           SET STATUT   = 'INDEXE',
+               NB_PAGES = NVL(p_nb_pages, NB_PAGES)
+         WHERE ID = p_document_id;
     END marquer_indexe;
 
     -- -----------------------------------------------------------------
