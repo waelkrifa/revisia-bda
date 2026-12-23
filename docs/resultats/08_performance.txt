@@ -1,0 +1,305 @@
+##### 08_performance.sql
+=== 0. Remise en état
+base prête
+=== 1. Génération des données (patience : environ une minute)
+Elapsed: 00:00:00.00
+Elapsed: 00:00:00.00
+Elapsed: 00:00:00.01
+Elapsed: 00:00:00.06
+Elapsed: 00:00:00.04
+Elapsed: 00:00:00.16
+Elapsed: 00:00:00.09
+--- 20 000 passages avec vecteurs
+20 000 passages insérés en 52.3 s
+
+TABLE_NOM       NB_LIGNES
+-------------- ----------
+CHUNK               20030
+DOCUMENT             1003
+QCM                  2002
+QUESTION            10010
+TENTATIVE           20003
+CARTE_REVISION      10010
+
+=== A. Recherche vectorielle sur 20 000 passages
+idx_chunk_vec reconstruit sur 20 000 vecteurs en 44017 ms
+--- Plan A0 : FETCH FIRST sans mot-clé (l'optimiseur choisit l'index)
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 841646096
+
+---------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                         | Name                                                            | Rows  |
+---------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                  |                                                                 |     5 |
+|   1 |  VIEW                             |                                                                 |     5 |
+|   2 |   NESTED LOOPS                    |                                                                 |     5 |
+|   3 |    VIEW                           | VW_IVPSR_11E7D7DE                                               |     5 |
+|   4 |     COUNT STOPKEY                 |                                                                 |       |
+|   5 |      VIEW                         | VW_IVPSJ_578B79F1                                               |   911 |
+|   6 |       SORT ORDER BY STOPKEY       |                                                                 |   911 |
+|   7 |        HASH JOIN                  |                                                                 |   911 |
+|   8 |         PART JOIN FILTER CREATE   | :BF0000                                                         |    24 |
+|   9 |          VIEW                     | VW_IVCR_B5B87E67                                                |    24 |
+|  10 |           COUNT STOPKEY           |                                                                 |       |
+|  11 |            VIEW                   | VW_IVCN_9A1D2119                                                |   527 |
+|  12 |             SORT ORDER BY STOPKEY |                                                                 |   527 |
+|  13 |              TABLE ACCESS FULL    | VECTOR$IDX_CHUNK_VEC$75168_78722_0$IVF_FLAT_CENTROIDS           |   527 |
+|  14 |         PARTITION LIST JOIN-FILTER|                                                                 | 20000 |
+|  15 |          TABLE ACCESS FULL        | VECTOR$IDX_CHUNK_VEC$75168_78722_0$IVF_FLAT_CENTROID_PARTITIONS | 20000 |
+|  16 |    TABLE ACCESS BY USER ROWID     | CHUNK                                                           |     1 |
+---------------------------------------------------------------------------------------------------------------------
+--- Plan A1 : recherche exacte FETCH EXACT (parcours complet + tri)
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 3408757513
+
+----------------------------------------------------------
+| Id  | Operation                     | Name     | Rows  |
+----------------------------------------------------------
+|   0 | SELECT STATEMENT              |          |     5 |
+|   1 |  COUNT STOPKEY                |          |       |
+|   2 |   VIEW                        |          | 20030 |
+|   3 |    TABLE ACCESS BY INDEX ROWID| CHUNK    |     1 |
+|   4 |     INDEX UNIQUE SCAN         | PK_CHUNK |     1 |
+|   5 |    SORT ORDER BY STOPKEY      |          | 20030 |
+|   6 |     TABLE ACCESS FULL         | CHUNK    | 20030 |
+----------------------------------------------------------
+--- Plan A2 : recherche approchée (index IVF idx_chunk_vec)
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 841646096
+
+---------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                         | Name                                                            | Rows  |
+---------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                  |                                                                 |     5 |
+|   1 |  VIEW                             |                                                                 |     5 |
+|   2 |   NESTED LOOPS                    |                                                                 |     5 |
+|   3 |    VIEW                           | VW_IVPSR_11E7D7DE                                               |     5 |
+|   4 |     COUNT STOPKEY                 |                                                                 |       |
+|   5 |      VIEW                         | VW_IVPSJ_578B79F1                                               |   835 |
+|   6 |       SORT ORDER BY STOPKEY       |                                                                 |   835 |
+|   7 |        HASH JOIN                  |                                                                 |   835 |
+|   8 |         PART JOIN FILTER CREATE   | :BF0000                                                         |    22 |
+|   9 |          VIEW                     | VW_IVCR_B5B87E67                                                |    22 |
+|  10 |           COUNT STOPKEY           |                                                                 |       |
+|  11 |            VIEW                   | VW_IVCN_9A1D2119                                                |   527 |
+|  12 |             SORT ORDER BY STOPKEY |                                                                 |   527 |
+|  13 |              TABLE ACCESS FULL    | VECTOR$IDX_CHUNK_VEC$75168_78722_0$IVF_FLAT_CENTROIDS           |   527 |
+|  14 |         PARTITION LIST JOIN-FILTER|                                                                 | 20000 |
+|  15 |          TABLE ACCESS FULL        | VECTOR$IDX_CHUNK_VEC$75168_78722_0$IVF_FLAT_CENTROID_PARTITIONS | 20000 |
+|  16 |    TABLE ACCESS BY USER ROWID     | CHUNK                                                           |     1 |
+---------------------------------------------------------------------------------------------------------------------
+--- Plan A3 : recherche exacte limitée à un document (cas réel de RevisIA)
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 1110358949
+
+-------------------------------------------------------------------------
+| Id  | Operation                              | Name           | Rows  |
+-------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                       |                |     5 |
+|   1 |  COUNT STOPKEY                         |                |       |
+|   2 |   VIEW                                 |                |    20 |
+|   3 |    TABLE ACCESS BY INDEX ROWID         | CHUNK          |     1 |
+|   4 |     INDEX UNIQUE SCAN                  | PK_CHUNK       |     1 |
+|   5 |    SORT ORDER BY STOPKEY               |                |    20 |
+|   6 |     TABLE ACCESS BY INDEX ROWID BATCHED| CHUNK          |    20 |
+|   7 |      INDEX RANGE SCAN                  | UQ_CHUNK_ORDRE |    20 |
+-------------------------------------------------------------------------
+--- Exécutions isolées (SET TIMING ON) : exacte, approchée, limitée à un document
+
+        NB
+----------
+         5
+Elapsed: 00:00:00.03
+
+        NB
+----------
+         5
+Elapsed: 00:00:01.27
+
+        NB
+----------
+         5
+Elapsed: 00:00:00.01
+A1 exacte              : 15.3 ms
+A2 approchée (index)   : 2.6 ms, rappel@10 = 100 %
+A3 exacte, 1 document  : .2 ms
+--- A4 : recherche approchée SANS idx_chunk_vec
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 1944437112
+
+-------------------------------------------------
+| Id  | Operation               | Name  | Rows  |
+-------------------------------------------------
+|   0 | SELECT STATEMENT        |       |     5 |
+|   1 |  COUNT STOPKEY          |       |       |
+|   2 |   VIEW                  |       | 20030 |
+|   3 |    SORT ORDER BY STOPKEY|       | 20030 |
+|   4 |     TABLE ACCESS FULL   | CHUNK | 20030 |
+-------------------------------------------------
+
+        NB
+----------
+         5
+Elapsed: 00:00:00.02
+A4 approchée sans index : 13.8 ms
+
+=== B. v_progression_matiere avec les index des clés étrangères
+--- Plan B1 avec index
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 4005028175
+
+---------------------------------------------------------------------------------------
+| Id  | Operation                                      | Name                 | Rows  |
+---------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                               |                      |     2 |
+|   1 |  HASH JOIN OUTER                               |                      |     2 |
+|   2 |   JOIN FILTER CREATE                           | :BF0000              |     2 |
+|   3 |    HASH JOIN OUTER                             |                      |     2 |
+|   4 |     JOIN FILTER CREATE                         | :BF0001              |     2 |
+|   5 |      NESTED LOOPS OUTER                        |                      |     2 |
+|   6 |       NESTED LOOPS OUTER                       |                      |     2 |
+|   7 |        TABLE ACCESS BY INDEX ROWID BATCHED     | MATIERE              |     2 |
+|   8 |         INDEX RANGE SCAN                       | UQ_MATIERE_NOM       |     2 |
+|   9 |        VIEW PUSHED PREDICATE                   |                      |     1 |
+|  10 |         SORT GROUP BY                          |                      |     1 |
+|  11 |          TABLE ACCESS BY INDEX ROWID BATCHED   | DOCUMENT             |     5 |
+|  12 |           INDEX RANGE SCAN                     | IDX_DOCUMENT_MATIERE |     5 |
+|  13 |       VIEW PUSHED PREDICATE                    |                      |     1 |
+|  14 |        SORT GROUP BY                           |                      |     1 |
+|  15 |         FILTER                                 |                      |       |
+|  16 |          NESTED LOOPS                          |                      |     1 |
+|  17 |           NESTED LOOPS                         |                      |   100 |
+|  18 |            HASH JOIN                           |                      |    10 |
+|  19 |             TABLE ACCESS BY INDEX ROWID BATCHED| DOCUMENT             |     5 |
+|  20 |              INDEX RANGE SCAN                  | IDX_DOCUMENT_MATIERE |     5 |
+|  21 |             TABLE ACCESS FULL                  | QCM                  |  2002 |
+|  22 |            INDEX RANGE SCAN                    | IDX_TENTATIVE_QCM    |    10 |
+|  23 |           TABLE ACCESS BY INDEX ROWID          | TENTATIVE            |     1 |
+|  24 |     VIEW                                       |                      |    67 |
+|  25 |      HASH GROUP BY                             |                      |    67 |
+|  26 |       JOIN FILTER USE                          | :BF0001              |    67 |
+|  27 |        HASH JOIN                               |                      |    67 |
+|  28 |         HASH JOIN                              |                      |    67 |
+|  29 |          HASH JOIN                             |                      |    67 |
+|  30 |           TABLE ACCESS BY INDEX ROWID BATCHED  | CARTE_REVISION       |    67 |
+|  31 |            INDEX RANGE SCAN                    | UQ_CARTE_QUESTION    |   100 |
+|  32 |           TABLE ACCESS FULL                    | QUESTION             | 10010 |
+|  33 |          TABLE ACCESS FULL                     | QCM                  |  2002 |
+|  34 |         TABLE ACCESS FULL                      | DOCUMENT             |  1003 |
+|  35 |   VIEW                                         |                      |   203 |
+|  36 |    HASH GROUP BY                               |                      |   203 |
+|  37 |     JOIN FILTER USE                            | :BF0000              |  2002 |
+|  38 |      HASH JOIN                                 |                      |  2002 |
+|  39 |       TABLE ACCESS FULL                        | DOCUMENT             |  1003 |
+|  40 |       INDEX FAST FULL SCAN                     | IDX_QCM_DOCUMENT     |  2002 |
+---------------------------------------------------------------------------------------
+
+        NB
+----------
+         2
+Elapsed: 00:00:00.04
+
+        NB
+----------
+       204
+Elapsed: 00:00:00.05
+B1 un étudiant, avec index : 1.99 ms
+B2 toute la vue, avec index : 7.67 ms
+B3 suppression en cascade, avec index : 18.52 ms
+
+=== B. v_progression_matiere SANS les index des clés étrangères
+--- Plan B1 sans index
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 2641014965
+
+---------------------------------------------------------------------------------------
+| Id  | Operation                                        | Name               | Rows  |
+---------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                                 |                    |     2 |
+|   1 |  HASH JOIN OUTER                                 |                    |     2 |
+|   2 |   JOIN FILTER CREATE                             | :BF0000            |     2 |
+|   3 |    HASH JOIN OUTER                               |                    |     2 |
+|   4 |     JOIN FILTER CREATE                           | :BF0001            |     2 |
+|   5 |      HASH JOIN OUTER                             |                    |     2 |
+|   6 |       JOIN FILTER CREATE                         | :BF0002            |     2 |
+|   7 |        HASH JOIN OUTER                           |                    |     2 |
+|   8 |         JOIN FILTER CREATE                       | :BF0003            |     2 |
+|   9 |          TABLE ACCESS BY INDEX ROWID BATCHED     | MATIERE            |     2 |
+|  10 |           INDEX RANGE SCAN                       | UQ_MATIERE_NOM     |     2 |
+|  11 |         VIEW                                     |                    |    67 |
+|  12 |          HASH GROUP BY                           |                    |    67 |
+|  13 |           JOIN FILTER USE                        | :BF0003            |    67 |
+|  14 |            HASH JOIN                             |                    |    67 |
+|  15 |             HASH JOIN                            |                    |    67 |
+|  16 |              HASH JOIN                           |                    |    67 |
+|  17 |               TABLE ACCESS BY INDEX ROWID BATCHED| CARTE_REVISION     |    67 |
+|  18 |                INDEX RANGE SCAN                  | UQ_CARTE_QUESTION  |   100 |
+|  19 |               TABLE ACCESS FULL                  | QUESTION           | 10010 |
+|  20 |              TABLE ACCESS FULL                   | QCM                |  2002 |
+|  21 |             TABLE ACCESS FULL                    | DOCUMENT           |  1003 |
+|  22 |       VIEW                                       |                    |   144 |
+|  23 |        HASH GROUP BY                             |                    |   144 |
+|  24 |         JOIN FILTER USE                          | :BF0002            |   200 |
+|  25 |          HASH JOIN                               |                    |   200 |
+|  26 |           HASH JOIN                              |                    |   200 |
+|  27 |            TABLE ACCESS BY INDEX ROWID BATCHED   | TENTATIVE          |   200 |
+|  28 |             INDEX RANGE SCAN                     | IDX_TENTATIVE_UTIL |   200 |
+|  29 |            TABLE ACCESS FULL                     | QCM                |  2002 |
+|  30 |           TABLE ACCESS FULL                      | DOCUMENT           |  1003 |
+|  31 |     VIEW                                         |                    |   203 |
+|  32 |      HASH GROUP BY                               |                    |   203 |
+|  33 |       JOIN FILTER USE                            | :BF0001            |  1003 |
+|  34 |        TABLE ACCESS FULL                         | DOCUMENT           |  1003 |
+|  35 |   VIEW                                           |                    |   203 |
+|  36 |    HASH GROUP BY                                 |                    |   203 |
+|  37 |     JOIN FILTER USE                              | :BF0000            |  2002 |
+|  38 |      HASH JOIN                                   |                    |  2002 |
+|  39 |       TABLE ACCESS FULL                          | DOCUMENT           |  1003 |
+|  40 |       TABLE ACCESS FULL                          | QCM                |  2002 |
+---------------------------------------------------------------------------------------
+
+        NB
+----------
+         2
+Elapsed: 00:00:00.02
+
+        NB
+----------
+       204
+Elapsed: 00:00:00.03
+B1 un étudiant, sans index : 2.18 ms
+B2 toute la vue, sans index : 6.24 ms
+B3 suppression en cascade, sans index : 74.71 ms
+
+=== Nettoyage
+
+==================== Tableau des temps moyens ====================
+Création de idx_chunk_vec (IVF, 20 000 vecteurs)            44017.00 ms
+A1 recherche exacte, 20 000 passages                           15.30 ms
+A2 recherche approchée avec idx_chunk_vec                       2.60 ms
+A3 recherche exacte limitée à un document (20 passages)         0.20 ms
+A4 recherche approchée sans idx_chunk_vec                      13.80 ms
+Rappel@10 de la recherche approchée                            100.0 %
+B1 v_progression_matiere, un étudiant, avec index FK            1.99 ms
+B1 v_progression_matiere, un étudiant, sans index FK            2.18 ms
+B2 v_progression_matiere, toute la vue, avec index FK           7.67 ms
+B2 v_progression_matiere, toute la vue, sans index FK           6.24 ms
+B3 suppression en cascade d'une matière, avec index FK         18.52 ms
+B3 suppression en cascade d'une matière, sans index FK         74.71 ms
+
+Nettoyage : 0 utilisateur de test restant, 0 objet invalide
+code=0

@@ -1,0 +1,107 @@
+
+=== Tests PL/SQL de la logique métier
+--- 1. Création d'un QCM
+OK     creer_qcm + ajouter_question : 4 questions enregistrées
+OK     16 choix enregistrés (4 par question)
+OK     exactement une bonne réponse par question
+OK     questions numérotées de 1 à 4 dans v_qcm_questions
+--- 2. Tentative complète
+OK     enregistrer_reponse : 3 réponses justes sur 4 détectées
+OK     score provisoire recalculé par le trigger composé = 75 (obtenu 75)
+OK     terminer_tentative : score final 75 % (obtenu 75)
+OK     la tentative passe au statut TERMINEE
+OK     1 carte de révision créée pour la question ratée
+OK     la correction est visible dans v_correction après la fin
+--- 3. Algorithme SM-2
+OK     carte neuve : EF 2.50, I 0 j, n 0
+OK     qualité 5 : EF 2.60, I 1 j, n 1 (attendu EF 2.60, I 1 j, n 1)
+OK     simuler_intervalle annonçait le même intervalle (1 j)
+OK     prochaine révision demain
+OK     qualité 5 : EF 2.70, I 6 j, n 2 (attendu EF 2.70, I 6 j, n 2)
+OK     qualité 2 : EF 2.38, I 1 j, n 0 (attendu EF 2.38, I 1 j, n 0)
+OK     3 révisions tracées dans HISTORIQUE_REVISION
+OK     qualité 6 refusée (ORA-20030)
+--- 4. Trigger de statut (ORA-20010)
+OK     nouveau document au statut EN_ATTENTE
+OK     QCM refusé sur un document EN_ATTENTE (ORA-20010)
+OK     fiche refusée sur un document EN_ATTENTE (ORA-20010)
+OK     INSERT direct dans QCM refusé aussi (ORA-20010)
+--- 5. Trigger composé sur un INSERT multi-lignes
+OK     INSERT ... SELECT de 3 réponses sans ORA-04091
+OK     EST_JUSTE corrigé par trg_reponse_correction (3 justes)
+OK     score recalculé après l'instruction = 75 (obtenu 75)
+OK     UPDATE multi-lignes vers de mauvais choix : score 0 (obtenu 0)
+
+Bilan test_plsql.sql : 26 OK, 0 ECHEC
+
+=== Tests des triggers (parties 1 à 4)
+--- 1. trg_reponse_correction
+OK     EST_JUSTE = 1 fourni pour un choix faux : le trigger le corrige en 0
+OK     changement pour le bon choix (UPDATE OF CHOIX_ID) : EST_JUSTE passe à 1
+OK     choix d'une autre question refusé (ORA-20011)
+--- 2. trg_tentative_score (trigger composé)
+OK     après 1 bonne réponse sur 5, score provisoire = 20
+OK     INSERT ... SELECT de 4 lignes : pas d'ORA-04091, score = 60
+OK     terminer_tentative confirme le même score (60)
+--- 3. trg_doc_statut_qcm et trg_doc_statut_fiche
+OK     QCM refusé sur un document EN_ATTENTE (ORA-20010)
+ORA-20010: Génération du QCM refusée : le document 10350 est au statut EN_ATTENTE (INDEXE attendu)
+ORA-06512: at "REVISIA.TRG_DOC_STATUT_QCM", line 6
+ORA-04088: error during execution of trigger
+'REVISIA.TRG_DOC_STATUT_QCM'
+OK     fiche refusée sur un document EN_ATTENTE (ORA-20010)
+OK     QCM accepté sur un document INDEXE
+--- 4. trg_audit_document et trg_audit_tentative
+OK     UPDATE puis DELETE d'un document : 2 lignes d'audit, UTILISATEUR = REVISIA
+OK     détails : [sarra@revisia.tn] ID=10350, STATUT EN_ATTENTE -> ERREUR
+OK     tentative : INSERT + UPDATE de statut audités, pas les scores provisoires (2 lignes)
+INSERT ID=282490, QCM_ID=2, UTILISATEUR_ID=3, STATUT=EN_COURS
+UPDATE ID=282490, STATUT EN_COURS -> TERMINEE, SCORE=40
+
+=== 5. Démonstration de la table mutante (ORA-04091)
+
+--- 5a. Trigger de ligne simple à la place du trigger composé
+INSERT INTO REPONSE ... VALUES      (question 1, une ligne)
+-> ÉCHEC
+ORA-04091: table REVISIA.REPONSE is mutating, trigger/function may not see it
+     ORA-06512: at "REVISIA.TRG_TENTATIVE_SCORE_SIMPLE", line 3
+     ORA-04088: error during execution of trigger
+'REVISIA.TRG_TENTATIVE_SCORE_SIMPLE'
+INSERT INTO REPONSE ... SELECT      (questions 2 à 5, 4 lignes)
+-> ÉCHEC
+ORA-04091: table REVISIA.REPONSE is mutating, trigger/function may not see it
+     ORA-06512: at "REVISIA.TRG_TENTATIVE_SCORE_SIMPLE", line 3
+     ORA-04088: error during execution of trigger
+'REVISIA.TRG_TENTATIVE_SCORE_SIMPLE'
+
+--- 5b. Trigger composé remis en place, même opération
+INSERT INTO REPONSE ... VALUES      (question 1, une ligne)
+-> réussit, score = 20
+INSERT INTO REPONSE ... SELECT      (questions 2 à 5, 4 lignes)
+-> réussit, 4 lignes, score recalculé une seule fois = 60
+
+OK     trigger simple : 2 instruction(s) sur 2 en ORA-04091
+OK     trigger composé : les 2 instructions réussissent, score = 60
+
+Bilan test_triggers.sql : 14 OK, 0 ECHEC
+=== Tests de sécurité (connecté en REVISIA_APP) ===
+OK     session ouverte en REVISIA_APP
+OK     SELECT sur v_tableau_bord autorisé
+OK     SELECT sur v_progression_matiere autorisé
+OK     SELECT sur mv_stats_globales autorisé
+OK     SELECT direct sur UTILISATEUR refusé (ORA-00942)
+OK     INSERT direct dans MATIERE refusé (ORA-00942)
+OK     UPDATE direct du score d'une tentative refusé (ORA-00942)
+OK     DELETE dans le journal d'audit refusé (ORA-00942)
+OK     v_qcm_choix ne contient pas la bonne réponse (ORA-00904)
+OK     pkg_compte.creer_matiere autorisé et visible dans la vue
+
+Bilan test_securite.sql : 10 OK, 0 ECHEC
+
+================ Récapitulatif des tests PL/SQL ================
+OK     test_plsql.sql          26 OK    0 ECHEC
+OK     test_triggers.sql       14 OK    0 ECHEC
+OK     test_securite.sql       10 OK    0 ECHEC
+----------------------------------------------------------------
+OK     TOTAL                   50 OK    0 ECHEC
+code=0
