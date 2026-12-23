@@ -81,6 +81,14 @@ CREATE OR REPLACE PACKAGE pkg_document AS
     -- Supprime le document, ses passages, fiches et QCM (ON DELETE CASCADE)
     PROCEDURE supprimer_document (p_document_id IN DOCUMENT.ID%TYPE);
 
+    -- Enregistre une fiche générée par l'IA. Le trigger trg_doc_statut_fiche
+    -- refuse la fiche (ORA-20010) si le document n'est pas INDEXE.
+    PROCEDURE enregistrer_fiche (
+        p_document_id  IN  FICHE.DOCUMENT_ID%TYPE,
+        p_titre        IN  FICHE.TITRE%TYPE,
+        p_contenu      IN  FICHE.CONTENU%TYPE,
+        p_id           OUT FICHE.ID%TYPE);
+
 END pkg_document;
 /
 
@@ -250,6 +258,24 @@ CREATE OR REPLACE PACKAGE BODY pkg_document AS
         END IF;
     END supprimer_document;
 
+    -- -----------------------------------------------------------------
+    PROCEDURE enregistrer_fiche (
+        p_document_id  IN  FICHE.DOCUMENT_ID%TYPE,
+        p_titre        IN  FICHE.TITRE%TYPE,
+        p_contenu      IN  FICHE.CONTENU%TYPE,
+        p_id           OUT FICHE.ID%TYPE)
+    IS
+    BEGIN
+        IF TRIM(p_titre) IS NULL OR p_contenu IS NULL OR DBMS_LOB.GETLENGTH(p_contenu) = 0 THEN
+            RAISE_APPLICATION_ERROR(c_err_parametre_invalide,
+                'Une fiche doit avoir un titre et un contenu');
+        END IF;
+        verrouiller_document(p_document_id);
+        INSERT INTO FICHE (DOCUMENT_ID, TITRE, CONTENU)
+        VALUES (p_document_id, TRIM(p_titre), p_contenu)
+        RETURNING ID INTO p_id;
+    END enregistrer_fiche;
+
 END pkg_document;
 /
 
@@ -369,6 +395,26 @@ BEGIN
     EXCEPTION
         WHEN pkg_document.e_document_inexistant THEN
             verifier(TRUE, 'marquer_indexe refuse un document inexistant (ORA-20001)');
+    END;
+
+    -- 7 bis. enregistrement d'une fiche sur un document indexé
+    DECLARE
+        v_fiche FICHE.ID%TYPE;
+    BEGIN
+        pkg_document.enregistrer_fiche(1, 'Fiche de test', 'Contenu [p. 1]', v_fiche);
+        SELECT COUNT(*) INTO v_nb FROM FICHE WHERE ID = v_fiche AND DOCUMENT_ID = 1;
+        verifier(v_nb = 1, 'enregistrer_fiche crée la fiche du document');
+    END;
+    BEGIN
+        DECLARE
+            v_fiche FICHE.ID%TYPE;
+        BEGIN
+            pkg_document.enregistrer_fiche(1, '  ', 'x', v_fiche);
+            verifier(FALSE, 'enregistrer_fiche devait refuser un titre vide');
+        END;
+    EXCEPTION
+        WHEN pkg_document.e_parametre_invalide THEN
+            verifier(TRUE, 'enregistrer_fiche refuse un titre vide (ORA-20005)');
     END;
 
     -- 8. suppression en cascade d'un document des données de test

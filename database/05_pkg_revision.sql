@@ -145,6 +145,10 @@ CREATE OR REPLACE PACKAGE BODY pkg_revision AS
                REPETITIONS      = v_repetitions,
                PROCHAINE_DATE   = TRUNC(SYSDATE) + v_intervalle
          WHERE ID = p_carte_id;
+
+        -- trace de la révision pour les statistiques (7 jours, série)
+        INSERT INTO HISTORIQUE_REVISION (CARTE_ID, QUALITE, INTERVALLE_JOURS)
+        VALUES (p_carte_id, p_qualite, v_intervalle);
     END maj_carte_sm2;
 
     -- -----------------------------------------------------------------

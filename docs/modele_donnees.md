@@ -21,6 +21,7 @@ erDiagram
     QUESTION    ||--o{ REPONSE        : "reçoit"
     CHOIX       ||--o{ REPONSE        : "est sélectionné dans"
     QUESTION    ||--o{ CARTE_REVISION : "est révisée par"
+    CARTE_REVISION ||--o{ HISTORIQUE_REVISION : "garde la trace de"
 
     UTILISATEUR {
         NUMBER    ID PK
@@ -104,6 +105,19 @@ erDiagram
         NUMBER REPETITIONS
         DATE   PROCHAINE_DATE
     }
+    HISTORIQUE_REVISION {
+        NUMBER    ID PK
+        NUMBER    CARTE_ID FK
+        TIMESTAMP DATE_REVISION
+        NUMBER    QUALITE "0..5"
+        NUMBER    INTERVALLE_JOURS
+    }
+    PARAMETRE {
+        VARCHAR2  CLE PK
+        VARCHAR2  VALEUR
+        VARCHAR2  DESCRIPTION
+        TIMESTAMP DATE_MAJ
+    }
     JOURNAL_AUDIT {
         NUMBER    ID PK
         VARCHAR2  TABLE_NOM
@@ -128,7 +142,9 @@ erDiagram
 | UTILISATEUR / QCM – TENTATIVE | 1,1 – 0,n | Une tentative est le passage d'un QCM par un étudiant ; il peut le repasser plusieurs fois. |
 | TENTATIVE – REPONSE | 1,1 – 0,n | Une réponse par question au maximum dans une tentative. |
 | UTILISATEUR / QUESTION – CARTE_REVISION | 1,1 – 0,n | Une carte SM-2 par couple (étudiant, question). |
+| CARTE_REVISION – HISTORIQUE_REVISION | 1,1 – 0,n | Une ligne par révision d'une carte (ajoutée pour les statistiques). |
 | JOURNAL_AUDIT | aucune | Table de traçabilité volontairement sans clé étrangère (voir plus bas). |
+| PARAMETRE | aucune | Réglages clé-valeur de l'application (script 09). |
 
 ## 2. Modèle logique (relationnel)
 
@@ -155,12 +171,16 @@ Notation : clé primaire <u>soulignée</u>, clé étrangère précédée de `#`.
 - **CARTE_REVISION** (<u>ID</u>, #UTILISATEUR_ID, #QUESTION_ID, FACILITE, INTERVALLE_JOURS, REPETITIONS, PROCHAINE_DATE)
   - unique (UTILISATEUR_ID, QUESTION_ID) ; FACILITE ≥ 1,3
 - **JOURNAL_AUDIT** (<u>ID</u>, TABLE_NOM, OPERATION, UTILISATEUR, DATE_OP, DETAILS)
+- **HISTORIQUE_REVISION** (<u>ID</u>, #CARTE_ID, DATE_REVISION, QUALITE, INTERVALLE_JOURS)
+  - QUALITE entre 0 et 5 ; l'étudiant se retrouve par la carte (pas de copie de UTILISATEUR_ID)
+- **PARAMETRE** (<u>CLE</u>, VALEUR, DESCRIPTION, DATE_MAJ)
 
 ### Choix de conception
 
 - **Clés techniques IDENTITY** partout : les clés naturelles (email, titre) peuvent changer, et une clé numérique courte rend les jointures et les index plus efficaces.
 - **Suppressions en cascade** le long de la composition DOCUMENT → CHUNK / FICHE / QCM → QUESTION → CHOIX : un passage ou une question n'a pas de sens sans son document. QUESTION.CHUNK_SOURCE_ID passe en `ON DELETE SET NULL`, pour qu'une question survive si son passage source est réindexé.
 - **JOURNAL_AUDIT sans clé étrangère** : le journal doit garder la trace d'une suppression, y compris celle de la ligne auditée. Une clé étrangère l'en empêcherait.
+- **HISTORIQUE_REVISION ajoutée** (13ᵉ table) : CARTE_REVISION ne garde que l'état SM-2 courant. Le graphique « cartes revues sur 7 jours » et la série de jours de révision ont besoin de l'historique, écrit par `pkg_revision.maj_carte_sm2`.
 - **Le PDF n'est pas stocké** : seuls le texte découpé (CHUNK.CONTENU) et son vecteur sont en base, ce qui suffit pour la recherche sémantique et les citations de page.
 
 ## 3. Justification de la normalisation (3FN)
