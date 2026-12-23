@@ -1,6 +1,6 @@
 # RevisIA – Modèle de données
 
-Ce document décrit le modèle conceptuel (MCD), le modèle logique et la justification de la normalisation des 12 tables de RevisIA.
+Ce document décrit le modèle conceptuel (MCD), le modèle logique et la justification de la normalisation des 14 tables de RevisIA (13 créées par `01_tables.sql`, plus PARAMETRE créée par `09_parametres.sql`).
 
 ## 1. Modèle conceptuel (MCD)
 
