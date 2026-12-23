@@ -1,4 +1,5 @@
-"""Captures d'écran des 7 écrans de RevisIA avec Playwright (Chromium).
+"""Captures d'écran des 7 écrans de RevisIA avec Playwright (Chromium),
+plus deux images des résultats des tests PL/SQL (docs/resultats/).
 
 Prérequis : API sur http://localhost:8000 et application web sur
 http://localhost:5000 (scripts/demarrer.ps1, ou flutter build web servi
@@ -12,6 +13,7 @@ Flutter Web dessine dans un canvas : on ne remplit pas le formulaire de
 connexion, on récupère un jeton par l'API puis on le place dans le
 localStorage, là où shared_preferences le cherche (clé « flutter.<nom> »).
 """
+import html
 import json
 import sys
 import urllib.request
@@ -21,7 +23,9 @@ from playwright.sync_api import sync_playwright
 
 API = "http://localhost:8000"
 WEB = "http://localhost:5000"
-SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "docs" / "captures"
+RACINE = Path(__file__).resolve().parents[1]
+SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else RACINE / "docs" / "captures"
+RESULTATS_TESTS = RACINE / "docs" / "resultats" / "lancer_tous_les_tests.txt"
 
 
 def jeton(email: str) -> tuple[str, dict]:
@@ -37,6 +41,54 @@ def api_get(chemin: str, jeton_: str):
     req = urllib.request.Request(f"{API}{chemin}", headers={"Authorization": f"Bearer {jeton_}"})
     with urllib.request.urlopen(req) as r:
         return json.load(r)
+
+
+def extrait(lignes: list[str], debut: str, fin: str) -> list[str]:
+    """Lignes de la première contenant `debut` à la première suivante contenant `fin`."""
+    i = next(n for n, l in enumerate(lignes) if debut in l)
+    j = next(n for n in range(i, len(lignes)) if fin in lignes[n])
+    return lignes[i:j + 1]
+
+
+def terminal(page, titre: str, lignes: list[str], fichier: Path) -> None:
+    """Rend un texte de terminal (SQL*Plus) en image : fond sombre, police
+    monospace, lignes OK en vert, ECHEC et erreurs ORA en rouge."""
+    def couleur(l: str) -> str:
+        e = html.escape(l)
+        if l.startswith(("===", "---", "Bilan", "====")):
+            return f'<span class="titre">{e}</span>'
+        if l.startswith("OK"):
+            return f'<span class="ok">{e}</span>'
+        if l.startswith("ECHEC") or "ORA-04091" in l or "ÉCHEC" in l:
+            return f'<span class="ko">{e}</span>'
+        return e
+    corps = "\n".join(couleur(l) for l in lignes)
+    page.set_content(f"""<html><body style="margin:0;background:#0F172A">
+<div style="padding:18px 22px;font:14px/1.5 Consolas,'JetBrains Mono',monospace;color:#E2E8F0">
+<div style="color:#94A3B8;margin-bottom:10px">{html.escape(titre)}</div>
+<style>.ok{{color:#4ADE80}} .ko{{color:#F87171}} .titre{{color:#A5B4FC;font-weight:bold}}</style>
+<pre style="margin:0;font:inherit">{corps}</pre></div></body></html>""")
+    page.set_viewport_size({"width": 1000, "height": 400})
+    page.screenshot(path=str(fichier), full_page=True)
+
+
+def captures_tests(navigateur) -> None:
+    if not RESULTATS_TESTS.exists():
+        print("pas de", RESULTATS_TESTS, ": captures des tests ignorées")
+        return
+    lignes = [l.rstrip() for l in RESULTATS_TESTS.read_text(encoding="utf-8").splitlines()
+              if not l.startswith("code=")]
+    page = navigateur.new_page()
+    titre = "sqlplus REVISIA@FREEPDB1 @tests/lancer_tous_les_tests.sql"
+    terminal(page, titre,
+             extrait(lignes, "=== Tests PL/SQL", "Bilan test_plsql")
+             + [""] + extrait(lignes, "Récapitulatif", "TOTAL"),
+             SORTIE / "08_tests_plsql.png")
+    terminal(page, titre + "  (extrait de test_triggers.sql)",
+             extrait(lignes, "=== 5. Démonstration", "trigger composé : les 2"),
+             SORTIE / "09_demo_table_mutante.png")
+    page.close()
+    print("capture 08_tests_plsql, 09_demo_table_mutante")
 
 
 def main() -> None:
@@ -72,6 +124,7 @@ def main() -> None:
             page.wait_for_timeout(6000)
             page.screenshot(path=str(SORTIE / f"{nom}.png"))
             print("capture", nom)
+        captures_tests(navigateur)
         navigateur.close()
 
 
