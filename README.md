@@ -32,6 +32,17 @@ docker compose logs -f oracle          # attendre « DATABASE IS READY TO USE! �
 Connexion à la base (SQL Developer ou VS Code) :
 hôte `localhost`, port `1521`, service `FREEPDB1`, utilisateur `REVISIA`, mot de passe = `APP_USER_PASSWORD` du fichier `.env`.
 
+## Lancer le projet
+
+| Action | Windows (PowerShell) | Linux / macOS / Git Bash |
+| --- | --- | --- |
+| Démarrer Oracle, l'API (8000) et Flutter (5000) | `.\scripts\demarrer.ps1` | `bash scripts/demarrer.sh` |
+| Arrêter l'API et Oracle | `.\scripts\arreter.ps1` | `bash scripts/arreter.sh` |
+| Réinstaller le schéma (99_installer_tout.sql) | `.\scripts\reinitialiser_base.ps1` | `bash scripts/reinitialiser_base.sh` |
+
+`demarrer` attend que le healthcheck d'Oracle soit « healthy », crée le venv Python 3.11 au premier lancement, démarre uvicorn en arrière-plan (journal `backend/uvicorn.log`) puis `flutter run -d chrome --web-port 5000`.
+`reinitialiser_base` lit `DB_PASSWORD` dans `.env` et le transmet au conteneur par variable d'environnement : il n'est ni affiché ni écrit dans un fichier.
+
 ## Structure
 
 ```
