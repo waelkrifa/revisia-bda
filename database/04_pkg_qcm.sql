@@ -26,7 +26,7 @@
 -- Pas de COMMIT dans les procédures : l'appelant valide la transaction.
 -- =====================================================================
 
-WHENEVER SQLERROR EXIT FAILURE
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
 SET SERVEROUTPUT ON SIZE UNLIMITED
 SET DEFINE OFF
 SET SQLBLANKLINES ON

@@ -11,7 +11,7 @@
 -- Pas de COMMIT dans les procédures : l'appelant valide la transaction.
 -- =====================================================================
 
-WHENEVER SQLERROR EXIT FAILURE
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
 SET SERVEROUTPUT ON SIZE UNLIMITED
 SET DEFINE OFF
 SET SQLBLANKLINES ON
@@ -305,8 +305,10 @@ END f_taux_reussite;
 /
 
 -- ---------------------------------------------------------------------
--- Recompilation de pkg_qcm, qui attendait pkg_revision, puis contrôle :
--- aucun objet du schéma ne doit rester invalide
+-- Recompilation de pkg_qcm, qui attendait pkg_revision, puis de tout
+-- objet resté invalide (par exemple des triggers invalidés par le DDL
+-- de 02_donnees_test.sql relancé). Contrôle ensuite : aucun objet du
+-- schéma ne doit rester invalide.
 -- ---------------------------------------------------------------------
 DECLARE
     v_nb PLS_INTEGER;
@@ -315,6 +317,7 @@ BEGIN
     IF v_nb > 0 THEN
         EXECUTE IMMEDIATE 'ALTER PACKAGE pkg_qcm COMPILE';
     END IF;
+    DBMS_UTILITY.COMPILE_SCHEMA(schema => USER, compile_all => FALSE);
 END;
 /
 SHOW ERRORS PACKAGE BODY pkg_revision

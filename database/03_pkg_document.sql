@@ -17,7 +17,7 @@
 -- annuler si l'une des étapes échoue.
 -- =====================================================================
 
-WHENEVER SQLERROR EXIT FAILURE
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
 SET SERVEROUTPUT ON SIZE UNLIMITED
 SET DEFINE OFF
 SET SQLBLANKLINES ON
