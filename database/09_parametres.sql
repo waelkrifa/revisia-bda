@@ -346,7 +346,8 @@ BEGIN
         EXIT WHEN v_curseur%NOTFOUND;
         v_nb := v_nb + 1;
         IF v_nom = 'CHUNK' THEN
-            verifier(v_lignes = 30, 'lister_tables : CHUNK compte 30 lignes');
+            SELECT COUNT(*) INTO v_n1 FROM CHUNK;
+            verifier(v_lignes = v_n1, 'lister_tables : nombre exact de lignes de CHUNK (' || v_n1 || ')');
         END IF;
     END LOOP;
     CLOSE v_curseur;
