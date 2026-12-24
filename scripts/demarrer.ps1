@@ -2,24 +2,26 @@
 $ErrorActionPreference = 'Stop'
 $racine = Split-Path -Parent $PSScriptRoot
 Set-Location $racine
+. (Join-Path $PSScriptRoot 'commun.ps1')
 
 Write-Host '1/4 Oracle...'
-docker compose up -d
-$etat = ''
-for ($i = 0; $i -lt 90; $i++) {
-    $etat = (docker inspect -f '{{.State.Health.Status}}' revisia-oracle) 2>$null
-    if ($etat -eq 'healthy') { break }
-    Write-Host -NoNewline '.'
-    Start-Sleep -Seconds 5
+Invoke-Externe 'docker compose up a échoué' { docker compose up -d }
+Wait-Oracle
+
+# sinon uvicorn ou Flutter échoue sans message visible (journal caché)
+foreach ($port in 8000, 5000) {
+    $occupants = @(Get-OccupantsPort $port)
+    if ($occupants.Count -gt 0) {
+        $occupants | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+        throw "Le port $port est déjà utilisé : lance d'abord scripts\arreter.ps1"
+    }
 }
-Write-Host " $etat"
-if ($etat -ne 'healthy') { throw "Oracle n'est pas prêt (docker compose logs oracle)" }
 
 Write-Host '2/4 Environnement Python...'
 $py = Join-Path $racine 'backend\.venv\Scripts\python.exe'
 if (-not (Test-Path $py)) {
-    py -3.11 -m venv backend\.venv
-    & $py -m pip install -q -r backend\requirements.txt
+    Invoke-Externe 'création du venv impossible' { py -3.11 -m venv backend\.venv }
+    Invoke-Externe 'pip install a échoué' { & $py -m pip install -q -r backend\requirements.txt }
 }
 
 Write-Host '3/4 API sur http://localhost:8000 (journal : backend\uvicorn.log)'

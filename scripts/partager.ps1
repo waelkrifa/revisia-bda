@@ -2,6 +2,9 @@
 #
 #   .\scripts\partager.ps1            (Ctrl+C pour arrêter le partage)
 #
+# Si le port est occupé, le script propose d'arrêter ce qui l'occupe
+# (-Forcer : sans question).
+#
 # 1. vérifie qu'Oracle est healthy
 # 2. compile l'interface : flutter build web --release --base-href /app/ --dart-define=API_URL=same-origin
 # 3. lance l'API sur le port 8000 : elle sert aussi l'interface sur /app/
@@ -12,39 +15,29 @@
 # s'y connecte en local.
 param(
     [int]$Port = 8000,
-    [switch]$SansBuild   # réutilise frontend\build\web déjà compilé
+    [switch]$SansBuild,  # réutilise frontend\build\web déjà compilé
+    [switch]$Forcer      # libère le port sans poser la question
 )
 $ErrorActionPreference = 'Stop'
 
-# Lance une commande externe (docker, flutter, winget) : sous PowerShell 5.1,
-# avec 'Stop', leur sortie d'erreur (messages de progression) serait prise
-# pour une erreur. On juge donc sur le code de retour.
-function Invoke-Externe([string]$message, [scriptblock]$commande) {
-    $ErrorActionPreference = 'Continue'
-    $global:LASTEXITCODE = -1   # reste à -1 si la commande n'a pas pu être lancée
-    & $commande 2>&1 | ForEach-Object { Write-Host "  $_" }
-    if ($LASTEXITCODE -ne 0) { throw "$message (code $LASTEXITCODE)" }
-}
-
 $racine = Split-Path -Parent $PSScriptRoot
 Set-Location $racine
+. (Join-Path $PSScriptRoot 'commun.ps1')
 
 Write-Host '1/4 Oracle...'
 Invoke-Externe 'docker compose up a échoué' { docker compose up -d }
-$etat = ''
-for ($i = 0; $i -lt 90; $i++) {
-    $etat = & { $ErrorActionPreference = 'Continue'; docker inspect -f '{{.State.Health.Status}}' revisia-oracle 2>$null }
-    if ($etat -eq 'healthy') { break }
-    Write-Host -NoNewline '.'
-    Start-Sleep -Seconds 5
-}
-Write-Host " $etat"
-if ($etat -ne 'healthy') { throw "Oracle n'est pas prêt (docker compose logs oracle)" }
+Wait-Oracle
 
 $py = Join-Path $racine 'backend\.venv\Scripts\python.exe'
 if (-not (Test-Path $py)) { throw "Environnement Python absent : lance d'abord scripts\demarrer.ps1" }
-if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
-    throw "Le port $Port est déjà utilisé (API de développement ?) : lance d'abord scripts\arreter.ps1"
+$occupants = @(Get-OccupantsPort $Port)
+if ($occupants.Count -gt 0) {
+    Write-Host "Le port $Port est déjà utilisé (API de développement ?) :" -ForegroundColor Yellow
+    $occupants | ForEach-Object { Write-Host "  $_" }
+    $reponse = if ($Forcer) { 'o' } else { Read-Host 'Arrêter ces processus et continuer ? (O/n)' }
+    if ($reponse -and $reponse -notmatch '^[oOyY]') { throw "Partage annulé : port $Port occupé" }
+    if (-not (Stop-ProcessusPort $Port)) { throw "Impossible de libérer le port $Port" }
+    Write-Host "Port $Port libéré"
 }
 
 if ($SansBuild -and (Test-Path 'frontend\build\web\index.html')) {
@@ -55,6 +48,16 @@ if ($SansBuild -and (Test-Path 'frontend\build\web\index.html')) {
     try {
         Invoke-Externe 'flutter build web a échoué' { flutter build web --release --base-href /app/ --dart-define=API_URL=same-origin }
     } finally { Pop-Location }
+}
+
+# cloudflared.exe : dans le PATH, ou installé par winget mais absent du PATH
+# de cette console (installé depuis son ouverture)
+function Find-Cloudflared {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    $trouve = (Get-Command cloudflared.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if ($trouve) { return $trouve }
+    @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe",
+      "$env:LOCALAPPDATA\Microsoft\WinGet\Links\cloudflared.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 
 Write-Host "3/4 API et interface sur http://localhost:$Port/app/ (journal : backend\partage.log)"
@@ -71,22 +74,20 @@ try {
     if (-not $pret) { throw "L'API ne répond pas (backend\partage.err.log)" }
 
     Write-Host '4/4 Tunnel Cloudflare...'
-    $exe = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+    $exe = Find-Cloudflared
     if (-not $exe) {
         Write-Host 'cloudflared absent : installation avec winget'
         # winget.exe explicitement : sur certains PC, « winget » désigne d'abord
         # un fichier sans extension de System32, que PowerShell ne sait pas lancer
         $winget = (Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
         if (-not $winget) { throw 'winget absent : installe cloudflared à la main (https://github.com/cloudflare/cloudflared/releases)' }
-        Invoke-Externe 'winget install a échoué' { & $winget install -e --id Cloudflare.cloudflared --accept-source-agreements --accept-package-agreements }
-        # le PATH de cette console n'est pas mis à jour par winget
-        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-        $exe = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
-        if (-not $exe) {
-            $exe = @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe",
-                     "$env:LOCALAPPDATA\Microsoft\WinGet\Links\cloudflared.exe") |
-                Where-Object { Test-Path $_ } | Select-Object -First 1
+        try {
+            Invoke-Externe 'winget install a échoué' { & $winget install -e --id Cloudflare.cloudflared --accept-source-agreements --accept-package-agreements }
+        } catch {
+            # -1978335189 (0x8A15002B) : déjà installé, aucune mise à jour
+            if ($LASTEXITCODE -ne -1978335189) { throw }
         }
+        $exe = Find-Cloudflared
         if (-not $exe) { throw 'cloudflared introuvable après installation : ouvre une nouvelle console et relance' }
     }
     $journal = Join-Path $racine 'backend\cloudflared.log'

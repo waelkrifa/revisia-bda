@@ -249,7 +249,7 @@ Une fois l'installation faite, trois scripts suffisent au quotidien :
 | Action | Windows (PowerShell) | Linux / macOS / Git Bash |
 | --- | --- | --- |
 | Démarrer Oracle, l'API (8000) et Flutter (5000) | `.\scripts\demarrer.ps1` | `bash scripts/demarrer.sh` |
-| Arrêter l'API et Oracle | `.\scripts\arreter.ps1` | `bash scripts/arreter.sh` |
+| Arrêter l'API, Flutter et Oracle | `.\scripts\arreter.ps1` | `bash scripts/arreter.sh` |
 | Réinstaller le schéma (`99_installer_tout.sql`) | `.\scripts\reinitialiser_base.ps1` | `bash scripts/reinitialiser_base.sh` |
 | Partager une démo par un lien public ([détails](#partager-une-démo)) | `.\scripts\partager.ps1` | — |
 
@@ -258,6 +258,8 @@ Une fois l'installation faite, trois scripts suffisent au quotidien :
 2. au premier lancement, il crée le venv Python 3.11 ;
 3. il démarre uvicorn en arrière-plan (journal dans `backend/uvicorn.log`) ;
 4. il lance `flutter run -d chrome --web-port 5000`.
+
+`arreter.ps1` arrête tous les processus qui écoutent sur les ports 8000 et 5000, avec leurs processus enfants, puis vérifie que les ports sont libres. Le PID enregistré ne suffit pas : `uvicorn --reload` lance un processus enfant qui garde le port ouvert. Si un port reste occupé, le script affiche le processus fautif et renvoie le code 1. Les fonctions communes aux scripts PowerShell sont dans `scripts/commun.ps1`.
 
 `reinitialiser_base` lit `DB_PASSWORD` dans `.env` et le transmet au conteneur par une variable d'environnement : le mot de passe n'est ni affiché ni écrit dans un fichier.
 
@@ -279,7 +281,10 @@ Le script :
 4. installe `cloudflared` si besoin (`winget install -e --id Cloudflare.cloudflared`), puis lance `cloudflared tunnel --url http://localhost:8000` ;
 5. affiche le lien `https://xxxx.trycloudflare.com/app/` et les [comptes de test](#comptes-de-test).
 
-Options : `-SansBuild` réutilise un build déjà fait, et `-Port 8002` choisit un autre port.
+Si le port est déjà occupé (par exemple par l'API de développement), le script affiche les processus en cause et propose de les arrêter. Options :
+- `-SansBuild` réutilise un build déjà fait ;
+- `-Port 8002` choisit un autre port ;
+- `-Forcer` libère le port sans poser la question.
 
 **Pourquoi `same-origin` :** l'application est compilée sans adresse d'API en dur. Elle appelle l'API à l'adresse de la page (`Uri.base.origin`), donc le même build fonctionne en local et derrière le tunnel. Comme tout passe par une seule origine, il n'y a pas de CORS à configurer. Sans `--dart-define`, Flutter appelle `http://localhost:8000` (développement).
 
