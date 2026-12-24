@@ -94,12 +94,128 @@ class Fiche {
         titre = j['titre'],
         contenu = j['contenu'],
         date = _date(j['date_generation']),
+        matiere = j['matiere'],
+        structuree = j['contenu_json'] == null ? null : FicheStructuree.fromJson(j['contenu_json']),
         passages = ((j['passages'] as List?) ?? []).map((p) => Passage.fromJson(p)).toList();
   final int id;
   final String titre;
   final String contenu;
   final DateTime? date;
+  final String? matiere;
+
+  /// Contenu JSON (FICHE.CONTENU_JSON) ; null pour une ancienne fiche Markdown.
+  final FicheStructuree? structuree;
   final List<Passage> passages;
+}
+
+// --- Fiche structurée (même format que FicheStructuree côté API) -------------
+List<T> _liste<T>(dynamic v, T Function(Map<String, dynamic>) f) =>
+    ((v as List?) ?? []).map((e) => f(Map<String, dynamic>.from(e))).toList();
+List<String> _textes(dynamic v) => ((v as List?) ?? []).map((e) => e.toString()).toList();
+int? _intNul(dynamic v) => v == null ? null : (v as num).toInt();
+
+/// Texte accompagné de sa page source (point de section, piège).
+class ElementCite {
+  ElementCite.fromJson(Map<String, dynamic> j)
+      : texte = j['texte'] ?? '',
+        page = _int(j['page']);
+  final String texte;
+  final int page;
+}
+
+class Notion {
+  Notion.fromJson(Map<String, dynamic> j)
+      : terme = j['terme'] ?? '',
+        definition = j['definition'] ?? '',
+        page = _int(j['page']);
+  final String terme;
+  final String definition;
+  final int page;
+}
+
+class SectionFiche {
+  SectionFiche.fromJson(Map<String, dynamic> j)
+      : titre = j['titre'] ?? '',
+        points = _liste(j['points'], ElementCite.fromJson);
+  final String titre;
+  final List<ElementCite> points;
+}
+
+class Comparaison {
+  Comparaison.fromJson(Map<String, dynamic> j)
+      : titre = j['titre'] ?? '',
+        colonnes = _textes(j['colonnes']),
+        lignes = ((j['lignes'] as List?) ?? []).map(_textes).toList(),
+        page = _intNul(j['page']);
+  final String titre;
+  final List<String> colonnes;
+  final List<List<String>> lignes;
+  final int? page;
+}
+
+class ExempleCode {
+  ExempleCode.fromJson(Map<String, dynamic> j)
+      : titre = j['titre'] ?? '',
+        langage = j['langage'] ?? '',
+        code = j['code'] ?? '',
+        explication = j['explication'] ?? '',
+        page = _intNul(j['page']);
+  final String titre;
+  final String langage;
+  final String code;
+  final String explication;
+  final int? page;
+}
+
+class QuestionQuiz {
+  QuestionQuiz.fromJson(Map<String, dynamic> j)
+      : question = j['question'] ?? '',
+        reponse = j['reponse'] ?? '',
+        page = _intNul(j['page']);
+  final String question;
+  final String reponse;
+  final int? page;
+}
+
+class FicheStructuree {
+  FicheStructuree.fromJson(Map<String, dynamic> j)
+      : titre = j['titre'] ?? '',
+        sousTitre = j['sous_titre'],
+        resume = j['resume'] ?? '',
+        objectifs = _textes(j['objectifs']),
+        notions = _liste(j['notions'], Notion.fromJson),
+        sections = _liste(j['sections'], SectionFiche.fromJson),
+        comparaison = j['comparaison'] == null ? null : Comparaison.fromJson(Map<String, dynamic>.from(j['comparaison'])),
+        exemple = j['exemple'] == null ? null : ExempleCode.fromJson(Map<String, dynamic>.from(j['exemple'])),
+        pieges = _liste(j['pieges'], ElementCite.fromJson),
+        aRetenir = _textes(j['a_retenir']),
+        miniQuiz = _liste(j['mini_quiz'], QuestionQuiz.fromJson);
+  final String titre;
+  final String? sousTitre;
+  final String resume;
+  final List<String> objectifs;
+  final List<Notion> notions;
+  final List<SectionFiche> sections;
+  final Comparaison? comparaison;
+  final ExempleCode? exemple;
+  final List<ElementCite> pieges;
+  final List<String> aRetenir;
+  final List<QuestionQuiz> miniQuiz;
+
+  /// Minutes de lecture à 200 mots par minute (même calcul que le PDF).
+  int get minutesLecture {
+    final textes = <String>[
+      resume, ...objectifs, ...aRetenir,
+      for (final n in notions) '${n.terme} ${n.definition}',
+      for (final s in sections) ...s.points.map((p) => p.texte),
+      ...pieges.map((p) => p.texte),
+      for (final q in miniQuiz) '${q.question} ${q.reponse}',
+      if (exemple != null) ...[exemple!.code, exemple!.explication],
+      if (comparaison != null) ...comparaison!.lignes.map((l) => l.join(' ')),
+    ];
+    final mots = textes.fold<int>(0, (n, t) => n + t.split(RegExp(r'\s+')).where((m) => m.isNotEmpty).length);
+    return (mots / 200).round().clamp(1, 999);
+  }
 }
 
 class JourActivite {

@@ -461,12 +461,12 @@ def contenu(r: Rapport) -> None:
     # ------------------------------------------------------------------ 4
     r.titre("4. Implémentation Oracle")
     r.para("L'installation complète tient en un script, `99_installer_tout.sql`, qui crée 14 tables, "
-           "6 packages, 2 fonctions, 7 triggers, 13 vues, 1 vue matérialisée, 1 job et 2 rôles. Chaque "
+           "7 packages, 2 fonctions, 7 triggers, 14 vues, 1 vue matérialisée, 1 job et 2 rôles. Chaque "
            "script commence par `WHENEVER SQLERROR EXIT FAILURE` et se termine par ses propres tests "
-           "(91 contrôles OK à l'installation).")
+           "(101 contrôles OK à l'installation).")
     r.titre("4.1 Packages", 2)
-    r.para("Six packages regroupent la logique. Chacun déclare ses codes d'erreur (ORA-20001 à "
-           "ORA-20052) et ne fait jamais de COMMIT : c'est l'appelant qui valide la transaction.")
+    r.para("Sept packages regroupent la logique. Chacun déclare ses codes d'erreur (ORA-20001 à "
+           "ORA-20060) et ne fait jamais de COMMIT : c'est l'appelant qui valide la transaction.")
     r.puces([
         "**`pkg_document`** reçoit les passages d'un import en une fois, sous forme de tableaux "
         "associatifs liés directement depuis python-oracledb.",
@@ -474,6 +474,7 @@ def contenu(r: Rapport) -> None:
         "cartes à partir des erreurs (curseur paramétré, `BULK COLLECT … LIMIT 100`, `MERGE`).",
         "**`pkg_recherche`** fait la recherche vectorielle. `pkg_compte` gère l'inscription et les "
         "matières, et `pkg_admin` l'écran d'administration.",
+        "**`pkg_fiche`** enregistre les fiches structurées au format JSON (section 4.3).",
     ])
     r.code("""
 FORALL i IN 1 .. p_contenus.COUNT SAVE EXCEPTIONS
@@ -562,7 +563,7 @@ END trg_tentative_score;""", "Le trigger composé trg_tentative_score (condensé
 
     r.titre("4.3 Vues et vue matérialisée", 2)
     r.para("Le backend se connecte avec un compte qui n'a **aucun droit sur les tables** : il lit "
-           "13 vues. Certaines portent une règle de sécurité :")
+           "14 vues. Certaines portent une règle de sécurité :")
     r.puces([
         "`v_qcm_choix` expose les choix d'une question **sans** la colonne `EST_CORRECT` ;",
         "`v_correction` ne renvoie une correction que pour une tentative TERMINEE ;",
@@ -583,6 +584,24 @@ SELECT ch.ID AS CHOIX_ID, ch.QUESTION_ID, qu.QCM_ID, m.UTILISATEUR_ID,
            "statistiques de l'écran d'administration. Sa première version utilisait des sous-requêtes "
            "scalaires, interdites dans une vue matérialisée (ORA-22818) ; elle a été réécrite comme "
            "un produit cartésien d'agrégats.")
+
+    r.para("Les fiches structurées utilisent le **type JSON natif d'Oracle 23ai** : la colonne "
+           "`FICHE.CONTENU_JSON` est validée par un schéma JSON (`CHECK (CONTENU_JSON IS JSON VALIDATE "
+           "'…')`, qui impose par exemple une page entière ≥ 1 sur chaque notion et 5 phrases « à "
+           "retenir » au plus), et la vue `v_fiche_notions` en extrait les notions avec **`JSON_TABLE`** "
+           "pour que l'export PDF les lise comme des lignes relationnelles.")
+    r.code("""
+CREATE OR REPLACE VIEW v_fiche_notions AS
+SELECT f.ID AS FICHE_ID, m.UTILISATEUR_ID, n.RANG, n.TERME, n.DEFINITION, n.NUM_PAGE
+  FROM FICHE f
+  JOIN DOCUMENT d ON d.ID = f.DOCUMENT_ID
+  JOIN MATIERE m  ON m.ID = d.MATIERE_ID
+ CROSS JOIN JSON_TABLE(f.CONTENU_JSON, '$.notions[*]'
+        COLUMNS (RANG       FOR ORDINALITY,
+                 TERME      VARCHAR2(200 CHAR)  PATH '$.terme',
+                 DEFINITION VARCHAR2(4000 CHAR) PATH '$.definition',
+                 NUM_PAGE   NUMBER              PATH '$.page')) n;""",
+           "11_fiche_json.sql : les notions du document JSON deviennent des lignes")
 
     r.titre("4.4 Recherche vectorielle", 2)
     r.para("Chaque passage porte un vecteur de 384 dimensions, calculé localement par le modèle "
@@ -704,6 +723,13 @@ OPEN v_curseur FOR v_sql USING p_embedding, p_embedding, p_document_id, p_embedd
         ("05_revision.png", "Révision du jour : intervalles SM-2 sous chaque bouton"),
         ("06_base_de_donnees.png", "Base de données : tables, objets PL/SQL et journal (pkg_admin)"),
     ])
+    r.para("La fiche de révision a ensuite été refondue : le modèle renvoie un JSON strict (validé par "
+           "Pydantic puis par le schéma JSON d'Oracle), affiché en cartes avec un sommaire fixe, et "
+           "exportable en PDF A4 (template HTML imprimé par Chromium).")
+    r.image("10_fiche_moderne.png", 15.5,
+            "Nouvelle fiche : en-tête et badges, résumé mis en avant, sommaire fixe à droite")
+    r.image("11_fiche_pdf.png", 15.5,
+            "Export PDF de la fiche : page de garde et page de contenu (notions lues dans v_fiche_notions)")
 
     # ------------------------------------------------------------------ 8
     r.titre("8. Difficultés, limites et perspectives")

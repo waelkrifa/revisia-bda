@@ -7,6 +7,7 @@
 --   4. trigger de statut : génération refusée sur un document non
 --      indexé (ORA-20010)
 --   5. trigger composé : INSERT de plusieurs réponses en une instruction
+--   6. fiche structurée JSON : schéma JSON et JSON_TABLE
 -- Chaque cas est un bloc anonyme qui affiche OK ou ECHEC. Un échec
 -- d'assertion n'arrête pas le script (il est compté) ; une erreur
 -- inattendue l'arrête (WHENEVER SQLERROR).
@@ -325,6 +326,45 @@ BEGIN
      WHERE r.TENTATIVE_ID = v_tent;
     SELECT SCORE INTO v_score FROM TENTATIVE WHERE ID = v_tent;
     verifier(v_score = 0, 'UPDATE multi-lignes vers de mauvais choix : score 0 (obtenu ' || v_score || ')');
+END;
+/
+
+-- ---------------------------------------------------------------------
+-- 6. Fiche structurée JSON (11_fiche_json.sql) : enregistrement par
+--    pkg_fiche, lecture des notions par JSON_TABLE (v_fiche_notions),
+--    refus d'un JSON hors schéma par la contrainte ck_fiche_json
+-- ---------------------------------------------------------------------
+DECLARE
+    v_fiche  FICHE.ID%TYPE;
+    v_nb     PLS_INTEGER;
+    v_terme  VARCHAR2(200);
+    c_json   CONSTANT VARCHAR2(2000) := '{"titre":"Fiche JSON","resume":"Résumé.",'
+        || '"objectifs":[],"notions":[{"terme":"B-tree","definition":"Arbre équilibré","page":2}],'
+        || '"sections":[],"comparaison":null,"exemple":null,"pieges":[],'
+        || '"a_retenir":["Un index accélère la lecture"],"mini_quiz":[]}';
+
+    PROCEDURE verifier (p_condition IN BOOLEAN, p_libelle IN VARCHAR2) IS
+    BEGIN
+        IF p_condition THEN
+            DBMS_OUTPUT.PUT_LINE('OK     ' || p_libelle);
+            :nb_ok := :nb_ok + 1;
+        ELSE
+            DBMS_OUTPUT.PUT_LINE('ECHEC  ' || p_libelle);
+            :nb_echec := :nb_echec + 1;
+        END IF;
+    END verifier;
+BEGIN
+    DBMS_OUTPUT.PUT_LINE('--- 6. Fiche structurée JSON');
+    pkg_fiche.enregistrer_fiche_json(1, c_json, '# Fiche JSON', v_fiche);
+    SELECT COUNT(*), MAX(TERME) INTO v_nb, v_terme FROM v_fiche_notions WHERE FICHE_ID = v_fiche;
+    verifier(v_nb = 1 AND v_terme = 'B-tree', 'v_fiche_notions extrait la notion B-tree avec JSON_TABLE');
+    BEGIN
+        pkg_fiche.enregistrer_fiche_json(1, REPLACE(c_json, '"page":2', '"page":"deux"'), 'x', v_fiche);
+        verifier(FALSE, 'une page non numérique devait être refusée');
+    EXCEPTION
+        WHEN pkg_fiche.e_schema_json THEN
+            verifier(TRUE, 'page non numérique refusée par le schéma JSON (ORA-20060)');
+    END;
 END;
 /
 

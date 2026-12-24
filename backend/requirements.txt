@@ -14,6 +14,10 @@ PyJWT==2.*
 pypdf==5.*
 fastembed==0.4.*
 openai==1.*
+# Export PDF des fiches : template HTML (Jinja2) imprimé par Chromium
+# (après pip install : python -m playwright install chromium)
+jinja2==3.*
+playwright==1.66.*
 # Tests
 pytest==8.*
 httpx==0.27.*

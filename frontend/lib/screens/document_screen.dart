@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/api_client.dart';
+import '../core/telechargement.dart';
 import '../core/theme.dart';
 import '../models/modeles.dart';
 import '../services/api.dart';
 import '../widgets/communs.dart';
+import '../widgets/fiche_vue.dart';
 
 /// Les références « [p. X] » deviennent des liens « page:X » affichés en badges.
 String _avecBadges(String markdown) =>
@@ -112,6 +114,22 @@ class _DocumentState extends ConsumerState<_Document> {
 
   void _surlignerPage(int page) => setState(() => _pageSurlignee = page);
 
+  /// Clic sur un badge « p. X » de la fiche : passages de la page dans une
+  /// boîte de dialogue, avec un lien vers l'onglet Sources.
+  Future<void> _ouvrirPage(int page) async {
+    final versSources = await showDialog<bool>(
+      context: context,
+      builder: (context) => _DialoguePassages(doc: widget.doc, page: page, cites: _passagesCites),
+    );
+    if (!mounted) return;
+    if (versSources == true) {
+      setState(() {
+        _onglet = 3;
+        _pageSurlignee = page;
+      });
+    }
+  }
+
   Future<void> _supprimer() async {
     final messager = ScaffoldMessenger.of(context);
     final routeur = GoRouter.of(context);
@@ -143,7 +161,7 @@ class _DocumentState extends ConsumerState<_Document> {
   Widget build(BuildContext context) {
     final doc = widget.doc;
     final contenu = switch (_onglet) {
-      0 => _OngletFiche(doc: doc, onPassages: _montrerPassages, onPage: _surlignerPage),
+      0 => _OngletFiche(doc: doc, onPassages: _montrerPassages, onPage: _ouvrirPage),
       1 => _OngletQcm(doc: doc),
       _ => _OngletExpliquer(doc: doc, onPassages: _montrerPassages, onPage: _surlignerPage),
     };
@@ -152,6 +170,7 @@ class _DocumentState extends ConsumerState<_Document> {
       cites: _passagesCites,
       titre: _titrePassages,
       pageSurlignee: _pageSurlignee,
+      limite: _onglet == 3 ? null : 8,
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       EnTete(
@@ -162,9 +181,19 @@ class _DocumentState extends ConsumerState<_Document> {
           OutlinedButton.icon(onPressed: _supprimer, icon: const Icon(Icons.delete_outline, size: 18), label: const Text('Supprimer')),
         ],
       ),
-      SegmentedTabs(onglets: const ['Fiche', 'QCM', 'Expliquer'], index: _onglet, onChanged: (i) => setState(() => _onglet = i)),
+      SegmentedTabs(
+        onglets: const ['Fiche', 'QCM', 'Expliquer', 'Sources'],
+        index: _onglet,
+        onChanged: (i) => setState(() => _onglet = i),
+      ),
       const SizedBox(height: 16),
-      if (largeurContenu(context) < 900)
+      // la fiche occupe toute la largeur (sommaire à droite sur grand écran),
+      // l'onglet Sources aussi ; QCM et Expliquer gardent le panneau des passages
+      if (_onglet == 0)
+        contenu
+      else if (_onglet == 3)
+        panneau
+      else if (largeurContenu(context) < 900)
         Column(children: [contenu, const SizedBox(height: 16), panneau])
       else
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -188,6 +217,8 @@ class _OngletFiche extends ConsumerStatefulWidget {
 
 class _OngletFicheState extends ConsumerState<_OngletFiche> {
   bool _generation = false;
+  bool _telechargement = false;
+  int _version = 0; // index dans la liste des fiches (0 = la plus récente)
 
   Future<void> _generer() async {
     final messager = ScaffoldMessenger.of(context);
@@ -197,6 +228,7 @@ class _OngletFicheState extends ConsumerState<_OngletFiche> {
       if (!context.mounted) return;
       ref.invalidate(fichesProvider(widget.doc.id));
       ref.invalidate(documentsProvider);
+      setState(() => _version = 0);
       widget.onPassages(fiche.passages, 'Passages utilisés pour la fiche');
     } catch (e) {
       if (!context.mounted) return;
@@ -206,51 +238,211 @@ class _OngletFicheState extends ConsumerState<_OngletFiche> {
     }
   }
 
+  Future<void> _telecharger(Fiche fiche) async {
+    final messager = ScaffoldMessenger.of(context);
+    setState(() => _telechargement = true);
+    try {
+      final (octets, nom) = await ref.read(apiProvider).pdfFiche(fiche.id);
+      if (!context.mounted) return;
+      telechargerFichier(octets, nom);
+      afficherMessageVia(messager, 'PDF téléchargé : $nom');
+    } catch (e) {
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
+    } finally {
+      if (mounted) setState(() => _telechargement = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bouton = FilledButton.icon(
-      onPressed: _generation || widget.doc.statut != 'INDEXE' ? null : _generer,
-      icon: _generation
-          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-          : const Icon(Icons.auto_awesome, size: 18),
-      label: Text(_generation ? 'Génération…' : 'Générer la fiche'),
-    );
+    if (_generation) return const GenerationFicheEnCours();
+    final peutGenerer = widget.doc.statut == 'INDEXE';
     return AsyncVue<List<Fiche>>(
       valeur: ref.watch(fichesProvider(widget.doc.id)),
       onReessayer: () => ref.invalidate(fichesProvider(widget.doc.id)),
       chargement: const SectionCard(child: Column(children: [
-        Squelette(hauteur: 22, largeur: 240),
+        Squelette(hauteur: 26, largeur: 320),
         SizedBox(height: 16),
-        Squelette(),
-        SizedBox(height: 8),
+        Squelette(hauteur: 90, rayon: 16),
+        SizedBox(height: 12),
         Squelette(),
         SizedBox(height: 8),
         Squelette(largeur: 300),
       ])),
-      donnees: (fiches) => fiches.isEmpty
-          ? SectionCard(
-              child: EmptyState(
-                icone: Icons.article_outlined,
-                titre: 'Pas encore de fiche',
-                message: widget.doc.statut == 'INDEXE'
-                    ? 'RevisIA choisit 8 passages représentatifs (pkg_recherche) et rédige une fiche qui cite ses pages.'
-                    : 'Le document doit être indexé avant de générer une fiche (trigger trg_doc_statut_fiche).',
-                action: bouton,
-              ),
-            )
-          : SectionCard(
-              titre: 'Fiche de révision',
-              sousTitre: 'Générée ${dateCourte(fiches.first.date)} · ${fiches.length} version(s)',
-              action: bouton,
-              child: MarkdownBody(
-                data: _avecBadges(fiches.first.contenu),
-                styleSheet: _styleMarkdown(context),
-                selectable: true,
-                onTapLink: (_, href, _) {
-                  if (href != null && href.startsWith('page:')) widget.onPage(int.parse(href.substring(5)));
-                },
+      donnees: (fiches) {
+        if (fiches.isEmpty) {
+          return SectionCard(
+            child: EmptyState(
+              icone: Icons.auto_stories_outlined,
+              titre: 'Aucune fiche, génère la première',
+              message: peutGenerer
+                  ? 'RevisIA choisit 10 passages représentatifs (pkg_recherche) et rédige une fiche structurée : '
+                      'résumé, notions, sections, pièges et mini-quiz, chaque élément avec sa page source.'
+                  : 'Le document doit être indexé avant de générer une fiche (trigger trg_doc_statut_fiche).',
+              action: FilledButton.icon(
+                onPressed: peutGenerer ? _generer : null,
+                icon: const Icon(Icons.auto_awesome, size: 18),
+                label: const Text('Générer la fiche'),
               ),
             ),
+          );
+        }
+        final index = _version.clamp(0, fiches.length - 1);
+        final fiche = fiches[index];
+        if (fiche.structuree != null) {
+          return FicheStructureeVue(
+            fiche: fiche,
+            versions: fiches,
+            indexVersion: index,
+            onVersion: (i) => setState(() => _version = i),
+            onRegenerer: peutGenerer ? _generer : null,
+            onTelecharger: () => _telecharger(fiche),
+            telechargement: _telechargement,
+            onPage: widget.onPage,
+          );
+        }
+        return _AncienneFiche(
+          fiche: fiche,
+          versions: fiches,
+          indexVersion: index,
+          onVersion: (i) => setState(() => _version = i),
+          onConvertir: peutGenerer ? _generer : null,
+          onPage: widget.onPage,
+        );
+      },
+    );
+  }
+}
+
+/// Ancienne fiche Markdown (avant FICHE.CONTENU_JSON) : affichée comme avant,
+/// avec un bouton qui la régénère au nouveau format.
+class _AncienneFiche extends StatelessWidget {
+  const _AncienneFiche({
+    required this.fiche,
+    required this.versions,
+    required this.indexVersion,
+    required this.onVersion,
+    required this.onConvertir,
+    required this.onPage,
+  });
+  final Fiche fiche;
+  final List<Fiche> versions;
+  final int indexVersion;
+  final void Function(int) onVersion;
+  final VoidCallback? onConvertir;
+  final void Function(int) onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Couleurs.primaireClair,
+          borderRadius: BorderRadius.circular(Mesures.rayonCarte),
+          border: Border.all(color: const Color(0xFFC7D2FE)),
+        ),
+        child: Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          const Icon(Icons.info_outline, color: Couleurs.primaire),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: const Text(
+              'Ancienne fiche au format Markdown. Convertis-la pour profiter de la nouvelle mise en page '
+              'et de l\'export PDF.',
+              style: TextStyle(fontSize: 14, height: 1.45),
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: onConvertir,
+            icon: const Icon(Icons.auto_awesome, size: 18),
+            label: const Text('Convertir au nouveau format'),
+          ),
+          if (versions.length > 1)
+            DropdownButton<int>(
+              value: indexVersion,
+              underline: const SizedBox(),
+              items: [
+                for (var i = 0; i < versions.length; i++)
+                  DropdownMenuItem(
+                    value: i,
+                    child: Text('Version ${versions.length - i} · ${dateFiche(versions[i].date)}'
+                        '${versions[i].structuree == null ? ' (Markdown)' : ''}'),
+                  ),
+              ],
+              onChanged: (v) => v == null ? null : onVersion(v),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      SectionCard(
+        titre: 'Fiche de révision',
+        sousTitre: 'Générée ${dateCourte(fiche.date)} · ${versions.length} version(s)',
+        child: MarkdownBody(
+          data: _avecBadges(fiche.contenu),
+          styleSheet: _styleMarkdown(context),
+          selectable: true,
+          onTapLink: (_, href, _) {
+            if (href != null && href.startsWith('page:')) onPage(int.parse(href.substring(5)));
+          },
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Passages d'une page, ouverts depuis un badge « p. X ».
+class _DialoguePassages extends ConsumerWidget {
+  const _DialoguePassages({required this.doc, required this.page, required this.cites});
+  final Document doc;
+  final int page;
+  final List<Passage>? cites;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget liste(List<Passage> tous) {
+      final passages = tous.where((p) => p.page == page).toList();
+      if (passages.isEmpty) {
+        return Text('Aucun passage indexé pour la page $page.', style: Polices.secondaire(taille: 14));
+      }
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final p in passages)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Couleurs.fond,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Couleurs.bordure),
+            ),
+            child: SelectableText(p.contenu, style: const TextStyle(fontSize: 13.5, height: 1.55)),
+          ),
+      ]);
+    }
+
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Mesures.rayonCarte)),
+      title: Row(children: [
+        StatusBadge('PAGE', libelle: 'p. $page'),
+        const SizedBox(width: 10),
+        Expanded(child: Text('Passage source', style: Polices.titre(18))),
+      ]),
+      content: SizedBox(
+        width: 620,
+        child: SingleChildScrollView(
+          child: AsyncVue<List<Passage>>(
+            valeur: ref.watch(passagesProvider(doc.id)),
+            onReessayer: () => ref.invalidate(passagesProvider(doc.id)),
+            chargement: const Column(children: [Squelette(hauteur: 80), SizedBox(height: 10), Squelette(hauteur: 80)]),
+            donnees: liste,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Voir dans Sources')),
+        FilledButton(onPressed: () => Navigator.pop(context, false), child: const Text('Fermer')),
+      ],
     );
   }
 }
@@ -428,11 +620,20 @@ class _OngletExpliquerState extends ConsumerState<_OngletExpliquer> {
 }
 
 class _PanneauPassages extends ConsumerWidget {
-  const _PanneauPassages({required this.doc, required this.cites, required this.titre, required this.pageSurlignee});
+  const _PanneauPassages({
+    required this.doc,
+    required this.cites,
+    required this.titre,
+    required this.pageSurlignee,
+    this.limite = 8,
+  });
   final Document doc;
   final List<Passage>? cites;
   final String titre;
   final int? pageSurlignee;
+
+  /// Nombre de passages affichés (null = tous, onglet Sources).
+  final int? limite;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -455,7 +656,7 @@ class _PanneauPassages extends ConsumerWidget {
                         style: Polices.secondaire(taille: 12).copyWith(fontWeight: FontWeight.w600)),
                 ]),
                 const SizedBox(height: 8),
-                Text(p.contenu, maxLines: 5, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.45)),
+                Text(p.contenu, maxLines: limite == null ? null : 5, overflow: limite == null ? null : TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.45)),
               ]),
             ),
         ]);
@@ -471,7 +672,7 @@ class _PanneauPassages extends ConsumerWidget {
               chargement: const Column(children: [Squelette(hauteur: 80), SizedBox(height: 10), Squelette(hauteur: 80)]),
               donnees: (p) => p.isEmpty
                   ? const EmptyState(icone: Icons.notes, titre: 'Aucun passage', message: 'Le document n\'est pas encore indexé.')
-                  : liste(p.take(8).toList()),
+                  : liste(limite == null ? p : p.take(limite!).toList()),
             ),
     );
   }

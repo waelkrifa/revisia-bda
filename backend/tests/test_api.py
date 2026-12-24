@@ -52,14 +52,36 @@ APPELS_LLM: list[str] = []
 
 
 def faux_completer(systeme: str, utilisateur: str, json: bool = False, temperature: float = 0.3) -> str:
+    if json and "fiche de révision" in systeme:   # fiche : JSON strict attendu par FicheStructuree
+        APPELS_LLM.append("fiche")
+        return JSON_FICHE
     if json:   # QCM : JSON strict attendu par QcmGenere
         APPELS_LLM.append("qcm")
         return _json_qcm()
-    if "fiche" in systeme.lower():
-        APPELS_LLM.append("fiche")
-        return "## Définitions\n- **Index B-tree** : arbre de recherche [p. 1]\n"
     APPELS_LLM.append("explication")
     return "Une clé étrangère garantit l'intégrité référentielle [p. 2]."
+
+
+FICHE_VALIDE = {
+    "titre": "Index et clés étrangères",
+    "sous_titre": "Accélérer les recherches et garantir l'intégrité",
+    "resume": "Un index B-tree accélère la recherche d'une valeur. Une clé étrangère garantit "
+              "l'intégrité référentielle entre deux tables.",
+    "objectifs": ["Expliquer le parcours d'un index B-tree", "Justifier l'index sur une clé étrangère"],
+    "notions": [{"terme": "Index B-tree", "definition": "Arbre parcouru de la racine à la feuille.", "page": 1},
+                {"terme": "Clé étrangère", "definition": "Garantit l'intégrité référentielle.", "page": "p. 2"}],
+    "sections": [{"titre": "Index", "points": [{"texte": "Utile quand la requête sélectionne peu de lignes",
+                                                 "page": 1}]}],
+    "comparaison": {"titre": "Index ou pas", "colonnes": ["Cas", "Index utile ?"],
+                    "lignes": [["Peu de lignes", "Oui"], ["Toute la table"]]},
+    "exemple": {"titre": "Créer un index", "langage": "sql",
+                "code": "CREATE INDEX idx_fk ON enfant (parent_id);", "explication": "Index sur la clé étrangère.",
+                "page": 2},
+    "pieges": [{"texte": "Oublier d'indexer la clé étrangère verrouille la table enfant", "page": 2}],
+    "a_retenir": ["Un index sert les requêtes sélectives", "Indexer les clés étrangères"],
+    "mini_quiz": [{"question": "Que contient la feuille d'un index B-tree ?", "reponse": "Le ROWID", "page": 1}],
+}
+JSON_FICHE = json.dumps(FICHE_VALIDE)
 
 
 def _json_qcm() -> str:
@@ -208,13 +230,61 @@ def test_document_d_un_autre_etudiant_introuvable(client, sarra, document):
 # --------------------------------------------------------------------------
 # Génération (faux LLM)
 # --------------------------------------------------------------------------
-def test_generer_fiche(client, amine, document):
+@pytest.fixture(scope="session")
+def fiche(client, amine, document):
     r = client.post(f"/documents/{document['document_id']}/fiche", headers=amine)
     assert r.status_code in (200, 201), r.text
-    assert "[p. 1]" in r.json()["contenu"]
+    return r.json()
+
+
+def test_generer_fiche(client, amine, document, fiche):
+    assert fiche["format"] == "JSON"
+    assert fiche["titre"] == "Index et clés étrangères"          # lu dans le JSON par pkg_fiche
+    assert fiche["contenu_json"]["notions"][1]["page"] == 2       # « p. 2 » normalisé en entier
+    # ligne trop courte de la comparaison complétée par le validateur
+    assert fiche["contenu_json"]["comparaison"]["lignes"][1] == ["Toute la table", ""]
+    assert "## Notions clés" in fiche["contenu"] and "[p. 1]" in fiche["contenu"]
     assert "fiche" in APPELS_LLM
     fiches = client.get(f"/documents/{document['document_id']}/fiches", headers=amine).json()
-    assert len(fiches) == 1
+    assert len(fiches) == 1 and fiches[0]["contenu_json"]["titre"] == fiche["titre"]
+
+
+def test_fiche_json_invalide_puis_corrigee(client, amine, document, monkeypatch):
+    """Première réponse invalide (page 0) : le service redemande une fois."""
+    reponses = [json.dumps({**FICHE_VALIDE, "notions": [{"terme": "X", "definition": "Y", "page": 0}]}),
+                JSON_FICHE]
+    monkeypatch.setattr(llm, "completer", lambda *a, **k: reponses.pop(0))
+    r = client.post(f"/documents/{document['document_id']}/fiche", headers=amine)
+    assert r.status_code == 201, r.text
+    assert reponses == []
+
+
+def test_fiche_pdf(client, amine, fiche):
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    r = client.get(f"/fiches/{fiche['fiche_id']}/pdf", headers=amine)
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.content.startswith(b"%PDF")
+    assert 'filename="Fiche_Index_et_cles_etrangeres.pdf"' in r.headers["content-disposition"]
+    lecteur = PdfReader(BytesIO(r.content))
+    assert len(lecteur.pages) >= 2                                  # page de garde + contenu
+    texte = " ".join(p.extract_text() for p in lecteur.pages)
+    assert "Index B-tree" in texte and "Page 2 /" in texte          # notion (v_fiche_notions) et pied de page
+
+
+def test_fiche_pdf_d_un_autre_etudiant_introuvable(client, sarra, fiche):
+    assert client.get(f"/fiches/{fiche['fiche_id']}/pdf", headers=sarra).status_code == 404
+
+
+def test_fiche_pdf_ancien_format_refusee(client, amine):
+    """Les fiches Markdown des données de test n'ont pas de JSON : 409."""
+    anciennes = [f for f in client.get("/documents/1/fiches", headers=amine).json() if f["format"] == "MARKDOWN"]
+    if not anciennes:
+        pytest.skip("aucune ancienne fiche Markdown dans la base")
+    assert client.get(f"/fiches/{anciennes[0]['fiche_id']}/pdf", headers=amine).status_code == 409
 
 
 def test_generer_qcm_sans_reveler_la_reponse(client, amine, qcm):
@@ -312,7 +382,7 @@ def test_parametre_invalide_refuse_par_la_base(client, admin):
 
 def test_admin_resume_et_tables(client, admin):
     resume = client.get("/admin/resume", headers=admin).json()
-    assert resume["nb_packages"] == 6
+    assert resume["nb_packages"] == 7   # dont pkg_fiche (11_fiche_json.sql)
     assert resume["nb_invalides"] == 0
     tables = {t["table_nom"] for t in client.get("/admin/tables", headers=admin).json()}
     assert {"CHUNK", "QCM", "CARTE_REVISION"} <= tables

@@ -18,9 +18,10 @@ def _passages(lignes: list[dict]) -> list[Passage]:
 def fiche(document_id: int, u: UtilisateurCourant = Depends(get_utilisateur_courant)):
     with db.connexion(u.email) as con:
         doc = acces.document(con, document_id, u.id)
-        fiche_id, _titre, _contenu, passages = generation.generer_fiche(con, doc)
-        ligne = db.lire_vue(con, "SELECT FICHE_ID, DOCUMENT_ID, TITRE, CONTENU, DATE_GENERATION "
-                                 "FROM v_fiches WHERE FICHE_ID = :f", {"f": fiche_id})[0]
+        fiche_id, _fiche, passages = generation.generer_fiche(con, doc)
+        ligne = db.lire_vue(con, "SELECT FICHE_ID, DOCUMENT_ID, TITRE, CONTENU, DATE_GENERATION, "
+                                 "FORMAT, CONTENU_JSON, MATIERE FROM v_fiches WHERE FICHE_ID = :f",
+                            {"f": fiche_id})[0]
     return Fiche(**en_minuscules(ligne), passages=_passages(passages))
 
 

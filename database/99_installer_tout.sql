@@ -37,6 +37,8 @@ SET DEFINE ON
 SET DEFINE OFF
 PROMPT ===== 09 Paramètres et administration
 @@09_parametres.sql
+PROMPT ===== 11 Fiches structurées (JSON, JSON_TABLE)
+@@11_fiche_json.sql
 
 SET SERVEROUTPUT ON
 SET FEEDBACK OFF

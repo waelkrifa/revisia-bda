@@ -59,8 +59,8 @@ def passages(document_id: int, u: UtilisateurCourant = Depends(get_utilisateur_c
 def fiches(document_id: int, u: UtilisateurCourant = Depends(get_utilisateur_courant)):
     with db.connexion(u.email) as con:
         acces.document(con, document_id, u.id)
-        lignes = db.lire_vue(con, "SELECT FICHE_ID, DOCUMENT_ID, TITRE, CONTENU, DATE_GENERATION "
-                                  "FROM v_fiches WHERE DOCUMENT_ID = :d ORDER BY DATE_GENERATION DESC",
+        lignes = db.lire_vue(con, "SELECT FICHE_ID, DOCUMENT_ID, TITRE, CONTENU, DATE_GENERATION, "
+                                  "FORMAT, CONTENU_JSON, MATIERE FROM v_fiches WHERE DOCUMENT_ID = :d ORDER BY DATE_GENERATION DESC",
                              {"d": document_id})
     return [Fiche(**en_minuscules(l)) for l in lignes]
 

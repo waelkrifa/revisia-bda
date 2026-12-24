@@ -1,0 +1,11 @@
+Polices intégrées au PDF des fiches (app/pdf/rendu.py), toutes sous
+licence SIL Open Font License 1.1 (texte dans OFL.txt) :
+- Inter-<graisse>.ttf            Inter, The Inter Project Authors
+- PlusJakartaSans-<graisse>.ttf  Plus Jakarta Sans, The Plus Jakarta Sans Project Authors
+- JetBrainsMono-400.ttf          JetBrains Mono, The JetBrains Mono Project Authors
+
+Source : polices variables de https://github.com/google/fonts (dossiers
+ofl/inter, ofl/plusjakartasans, ofl/jetbrainsmono), converties en une
+instance statique par graisse et réduites aux caractères latins avec
+fontTools (varLib.instancer puis subset). Chromium intègre ainsi de vraies
+polices TrueType dans le PDF au lieu de glyphes Type 3.

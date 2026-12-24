@@ -5,7 +5,7 @@
 --   test_triggers.sql  chaque trigger + démonstration ORA-04091
 --   test_securite.sql  droits du compte REVISIA_APP (lancé en dernier :
 --                      il ouvre une session REVISIA_APP)
--- Les tests unitaires de chaque package (03, 04, 05, 07, 09) tournent
+-- Les tests unitaires de chaque package (03, 04, 05, 07, 09, 11) tournent
 -- à chaque installation par 99_installer_tout.sql.
 --
 -- Lancement depuis /database, connecté en REVISIA, avec le mot de passe

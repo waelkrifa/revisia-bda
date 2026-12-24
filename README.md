@@ -23,11 +23,12 @@ Le backend Python n'écrit jamais directement dans une table : il appelle les pr
 4. [Objets PL/SQL](#objets-plsql)
 5. [Installation pas à pas](#installation-pas-à-pas)
 6. [Lancer le projet](#lancer-le-projet)
-7. [Partager une démo](#partager-une-démo)
-8. [Variables du fichier .env](#variables-du-fichier-env)
-9. [Comptes de test](#comptes-de-test)
-10. [Tests et performance](#tests-et-performance)
-11. [Structure du dépôt](#structure-du-dépôt)
+7. [Fiche de révision et export PDF](#fiche-de-révision-et-export-pdf)
+8. [Partager une démo](#partager-une-démo)
+9. [Variables du fichier .env](#variables-du-fichier-env)
+10. [Comptes de test](#comptes-de-test)
+11. [Tests et performance](#tests-et-performance)
+12. [Structure du dépôt](#structure-du-dépôt)
 
 ---
 
@@ -42,6 +43,8 @@ Le backend Python n'écrit jamais directement dans une table : il appelle les pr
 | ![Révision](docs/captures/05_revision.png) | ![Base de données](docs/captures/06_base_de_donnees.png) |
 | **Paramètres (stockés dans Oracle)** | **Connexion** |
 | ![Paramètres](docs/captures/07_parametres.png) | ![Connexion](docs/captures/00_connexion.png) |
+| **Fiche de révision structurée (sommaire fixe)** | **Export PDF de la fiche** |
+| ![Fiche](docs/captures/10_fiche_moderne.png) | ![PDF](docs/captures/11_fiche_pdf.png) |
 
 Résultats des tests PL/SQL et démonstration de la table mutante :
 
@@ -60,8 +63,8 @@ flowchart LR
     A -- "API compatible OpenAI<br/>(ou générateur factice)" --> L["LLM<br/>Groq / Ollama"]
     A -- "python-oracledb<br/>compte REVISIA_APP" --> O[("Oracle 23ai Free<br/>schéma REVISIA")]
     subgraph O2 [Oracle : logique métier]
-      P["6 packages PL/SQL"] --- T["7 triggers"]
-      T --- V["13 vues + 1 vue matérialisée"]
+      P["7 packages PL/SQL"] --- T["7 triggers"]
+      T --- V["14 vues + 1 vue matérialisée"]
       V --- X["index vectoriel IVF<br/>job DBMS_SCHEDULER"]
     end
     O --- O2
@@ -126,6 +129,7 @@ Tous ces objets sont créés par `database/99_installer_tout.sql`.
 | `pkg_revision` | Algorithme SM-2 (facilité, intervalle, répétitions), aperçu de l'intervalle par bouton, cartes du jour (`SYS_REFCURSOR`), création des cartes depuis les erreurs (curseur paramétré, `BULK COLLECT … LIMIT`, `MERGE`). |
 | `pkg_recherche` | Recherche des passages les plus proches d'une question. Elle est exacte (`FETCH EXACT`) sous 10 000 vecteurs et approchée (`FETCH APPROX`, index IVF) au-delà. Le package fournit aussi les passages représentatifs d'un document pour les fiches. |
 | `pkg_compte` | Inscription (rôle ETUDIANT imposé), recherche d'un compte par e-mail pour la connexion, création et suppression des matières. |
+| `pkg_fiche` | Enregistrement des fiches structurées : le JSON est converti en type JSON natif, son titre lu avec `JSON_VALUE`, et une fiche hors schéma est refusée (ORA-20060). |
 | `pkg_admin` | Résumé du schéma, nombre de lignes de chaque table, objets PL/SQL et leur statut, journal d'audit, modification des paramètres (réservée au rôle ADMIN, vérifié dans la base), recalcul de la vue matérialisée. |
 
 ### Fonctions
@@ -152,6 +156,7 @@ Tous ces objets sont créés par `database/99_installer_tout.sql`.
 | `v_progression_matiere` | Progression par matière : documents, QCM, score moyen, cartes dues, statut calculé (NOUVELLE, EN_COURS, A_REVOIR, ARCHIVEE). |
 | `v_tableau_bord`, `v_activite_7j` | Chiffres du tableau de bord et cartes revues sur les 7 derniers jours. |
 | `v_documents`, `v_passages`, `v_fiches`, `v_qcm`, `v_qcm_questions`, `v_tentatives`, `v_cartes`, `v_parametres` | Vues de lecture du backend : il n'a aucun droit sur les tables. |
+| `v_fiche_notions` | Notions des fiches structurées, une ligne par notion, extraites du JSON avec `JSON_TABLE` (utilisée par l'export PDF). |
 | `v_qcm_choix` | Choix d'une question **sans** la bonne réponse : elle ne peut pas fuiter pendant un QCM. |
 | `v_correction` | Correction d'une tentative, visible seulement quand la tentative est TERMINEE. |
 | `mv_stats_globales` | Vue matérialisée des statistiques globales (`REFRESH COMPLETE ON DEMAND`). |
@@ -210,6 +215,7 @@ Ce script exécute `database/99_installer_tout.sql`, qui enchaîne les scripts d
 | 6 | `06_triggers.sql` | 6 triggers |
 | 7 | `07_vues_recherche_securite.sql` | Vues, vue matérialisée, `pkg_recherche`, `pkg_compte`, job, rôles, compte `REVISIA_APP` |
 | 8 | `09_parametres.sql` | Table `PARAMETRE`, son trigger, `pkg_admin` |
+| 9 | `11_fiche_json.sql` | Colonne `FICHE.CONTENU_JSON` (type JSON validé par un schéma JSON), `v_fiche_notions` (`JSON_TABLE`), `pkg_fiche` + tests. Relançable sans perte de données sur une base existante. |
 
 Deux scripts sont à part :
 - `08_performance.sql` contient les mesures de performance ; il est long et nettoie lui-même ses données.
@@ -224,6 +230,7 @@ Connexion avec SQL Developer :
 ```bash
 py -3.11 -m venv backend\.venv        # Windows  (python3.11 -m venv backend/.venv ailleurs)
 backend\.venv\Scripts\pip install -r backend\requirements.txt
+backend\.venv\Scripts\python -m playwright install chromium   # export PDF des fiches
 cd backend
 .venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
 ```
@@ -262,6 +269,16 @@ Une fois l'installation faite, trois scripts suffisent au quotidien :
 `arreter.ps1` arrête tous les processus qui écoutent sur les ports 8000 et 5000, avec leurs processus enfants, puis vérifie que les ports sont libres. Le PID enregistré ne suffit pas : `uvicorn --reload` lance un processus enfant qui garde le port ouvert. Si un port reste occupé, le script affiche le processus fautif et renvoie le code 1. Les fonctions communes aux scripts PowerShell sont dans `scripts/commun.ps1`.
 
 `reinitialiser_base` lit `DB_PASSWORD` dans `.env` et le transmet au conteneur par une variable d'environnement : le mot de passe n'est ni affiché ni écrit dans un fichier.
+
+---
+
+## Fiche de révision et export PDF
+
+Le modèle renvoie la fiche en **JSON strict** (prompt `backend/app/prompts/fiche.txt`) : titre, résumé, objectifs, notions, sections, comparaison, exemple de code, pièges, « à retenir » et mini-quiz, chaque élément avec sa page source. La réponse est validée par Pydantic (`FicheStructuree`) avec une seconde tentative si elle est invalide, puis par le schéma JSON de la contrainte `ck_fiche_json` dans Oracle. Le générateur factice (mode démo) produit le même format.
+
+Dans l'onglet Fiche, la fiche s'affiche en cartes : résumé mis en avant, objectifs à cocher, grille des notions, sections repliables, tableau comparatif, code coloré avec un bouton Copier, encadrés « Pièges » et « À retenir », cartes de quiz qui se retournent, et un sommaire fixe à droite sur grand écran. Un clic sur un badge « p. X » ouvre le passage source ; tous les passages sont dans l'onglet Sources. Les anciennes fiches Markdown restent lisibles, avec un bouton « Convertir au nouveau format ».
+
+`GET /fiches/{id}/pdf` renvoie un PDF A4 (`Fiche_<titre>.pdf`) : template Jinja2 (`backend/app/pdf/fiche.html`) imprimé par Chromium avec Playwright, polices Inter, Plus Jakarta Sans et JetBrains Mono intégrées, page de garde, numéros de page. Le bouton « Télécharger en PDF » récupère le fichier avec le jeton JWT puis le télécharge dans le navigateur ; cela marche aussi avec le lien de partage.
 
 ---
 
@@ -330,7 +347,7 @@ Pour une démonstration complète :
 
 ## Tests et performance
 
-Tests PL/SQL : 50 cas, tous OK.
+Tests PL/SQL : 52 cas, tous OK.
 
 ```bash
 # depuis le dossier database, connecté en REVISIA, avec DB_PASSWORD en argument
@@ -339,11 +356,11 @@ sqlplus REVISIA/<APP_USER_PASSWORD>@FREEPDB1 @tests/lancer_tous_les_tests.sql "<
 
 | Script | Contenu |
 | --- | --- |
-| `tests/test_plsql.sql` | Création d'un QCM, tentative complète (score 75 %), SM-2 avec les qualités 5, 5 puis 2, ORA-20010, trigger composé sur un INSERT multi-lignes |
+| `tests/test_plsql.sql` | Création d'un QCM, tentative complète (score 75 %), SM-2 avec les qualités 5, 5 puis 2, ORA-20010, trigger composé sur un INSERT multi-lignes, fiche JSON (schéma et `JSON_TABLE`) |
 | `tests/test_triggers.sql` | Chaque trigger, et la démonstration ORA-04091 : trigger simple contre trigger composé |
 | `tests/test_securite.sql` | Connecté en `REVISIA_APP` : vues accessibles, tables refusées (ORA-00942), bonne réponse invisible |
 
-Tests API : 20 tests pytest. Ils tournent sur la vraie base, avec un LLM simulé.
+Tests API : 35 tests pytest (dont la route PDF et le schéma de la fiche). Ils tournent sur la vraie base, avec un LLM simulé.
 
 ```bash
 cd backend

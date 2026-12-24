@@ -1,10 +1,12 @@
 """Schémas Pydantic des requêtes et réponses."""
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
-from typing import Literal
+from decimal import Decimal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 
 class Schema(BaseModel):
@@ -122,6 +124,86 @@ class TableauBord(Schema):
     derniere_tentative: dict | None
 
 
+# --- Fiche structurée (format JSON strict attendu du LLM) ---------------------
+# Même structure que le schéma JSON de la contrainte ck_fiche_json
+# (database/11_fiche_json.sql) : Pydantic refuse une réponse invalide
+# avant l'appel au package, Oracle reste le dernier rempart.
+_RE_NOMBRE = re.compile(r"\d+")
+
+
+def _page(v):
+    """Page source : accepte 3, "3", "p. 3" ou 3.0 (Decimal lu dans Oracle)."""
+    if isinstance(v, str):
+        trouve = _RE_NOMBRE.search(v)
+        return int(trouve.group()) if trouve else v
+    if isinstance(v, (float, Decimal)) and v == int(v):
+        return int(v)
+    return v
+
+
+Page = Annotated[int, BeforeValidator(_page), Field(ge=1, le=100000)]
+Texte = Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class ElementCite(Schema):
+    texte: Texte
+    page: Page
+
+
+class Notion(Schema):
+    terme: str = Field(min_length=1, max_length=200)
+    definition: Texte
+    page: Page
+
+
+class SectionFiche(Schema):
+    titre: str = Field(min_length=1, max_length=200)
+    points: list[ElementCite] = Field(min_length=1, max_length=12)
+
+
+class Comparaison(Schema):
+    titre: str = Field(min_length=1, max_length=200)
+    colonnes: list[str] = Field(min_length=2, max_length=6)
+    lignes: list[list[str]] = Field(min_length=1, max_length=15)
+    page: Page | None = None
+
+    @field_validator("lignes")
+    @classmethod
+    def lignes_completes(cls, v: list[list[str]], info) -> list[list[str]]:
+        # une ligne trop courte est complétée, une ligne trop longue coupée :
+        # le tableau reste rectangulaire sans rejeter toute la fiche
+        n = len(info.data.get("colonnes") or [])
+        return [[str(c) for c in (l + [""] * n)[:n]] for l in v] if n else v
+
+
+class ExempleCode(Schema):
+    titre: str = Field(min_length=1, max_length=200)
+    langage: str = Field(default="", max_length=30)
+    code: str = Field(min_length=1, max_length=8000)
+    explication: str = Field(default="", max_length=4000)
+    page: Page | None = None
+
+
+class QuestionQuiz(Schema):
+    question: Texte
+    reponse: Texte
+    page: Page | None = None
+
+
+class FicheStructuree(Schema):
+    titre: str = Field(min_length=3, max_length=255)
+    sous_titre: str | None = Field(default=None, max_length=255)
+    resume: str = Field(min_length=20, max_length=2000)
+    objectifs: list[str] = Field(min_length=1, max_length=8)
+    notions: list[Notion] = Field(min_length=1, max_length=16)
+    sections: list[SectionFiche] = Field(min_length=1, max_length=10)
+    comparaison: Comparaison | None = None
+    exemple: ExempleCode | None = None
+    pieges: list[ElementCite] = Field(default_factory=list, max_length=8)
+    a_retenir: list[str] = Field(min_length=1, max_length=5)
+    mini_quiz: list[QuestionQuiz] = Field(default_factory=list, max_length=8)
+
+
 # --- Génération ------------------------------------------------------------
 class Fiche(Schema):
     fiche_id: int
@@ -129,6 +211,10 @@ class Fiche(Schema):
     titre: str
     contenu: str
     date_generation: datetime
+    # MARKDOWN (anciennes fiches) ou JSON (fiche structurée)
+    format: str = "MARKDOWN"
+    contenu_json: FicheStructuree | None = None
+    matiere: str | None = None
     passages: list[Passage] = []
 
 

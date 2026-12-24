@@ -10,6 +10,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -21,7 +22,7 @@ log = logging.getLogger("revisia")
 
 # routeurs ajoutés au fur et à mesure (absents = ignorés au démarrage)
 ROUTEURS = ["auth", "matieres", "documents", "stats", "generation",
-            "qcm", "revision", "parametres", "admin"]
+            "fiches", "qcm", "revision", "parametres", "admin"]
 
 
 @asynccontextmanager
@@ -38,6 +39,10 @@ async def cycle_de_vie(_app: FastAPI):
 
 
 app = FastAPI(title="RevisIA API", version="1.0", lifespan=cycle_de_vie)
+
+# Compression gzip : l'application web (main.dart.js, 5 Mo) passe à environ
+# 1,3 Mo, ce qui compte avec le lien de partage, limité par le débit montant
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.add_middleware(
     CORSMiddleware,

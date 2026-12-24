@@ -73,6 +73,15 @@ class Api {
   // --- Génération
   Future<Fiche> genererFiche(int documentId) async => Fiche.fromJson(await _post('/documents/$documentId/fiche'));
 
+  /// PDF de la fiche : octets et nom de fichier (en-tête Content-Disposition).
+  Future<(List<int>, String)> pdfFiche(int ficheId) async {
+    final r = await _dio.get<List<int>>('/fiches/$ficheId/pdf',
+        options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(seconds: 90)));
+    final disposition = r.headers.value('content-disposition') ?? '';
+    final nom = RegExp(r'filename="([^"]+)"').firstMatch(disposition)?.group(1) ?? 'Fiche_$ficheId.pdf';
+    return (r.data ?? <int>[], nom);
+  }
+
   Future<Map<String, dynamic>> genererQcm(int documentId, int nb, String difficulte) async =>
       Map<String, dynamic>.from(
           await _post('/documents/$documentId/qcm', {'nb_questions': nb, 'difficulte': difficulte}));

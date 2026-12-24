@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>{{ f.titre }}</title>
+<style>
+{{ css_polices | safe }}
+
+/* Pages A4 : marges pour le pied de page, page de garde pleine page */
+@page { size: A4; margin: 16mm 16mm 18mm 16mm; }
+@page :first { margin: 0; }
+
+:root {
+  --primaire: #4F46E5; --primaire-clair: #EEF2FF; --fond: #F7F8FA;
+  --bordure: #E6E8EE; --texte: #0F172A; --secondaire: #64748B;
+  --orange: #EA580C; --orange-clair: #FFF7ED; --vert: #16A34A; --vert-clair: #F0FDF4;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: 'Inter', sans-serif; font-size: 10.5pt; line-height: 1.55; color: var(--texte);
+       -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1, h2, h3 { font-family: 'Plus Jakarta Sans', sans-serif; color: var(--texte); margin: 0; }
+h2 { font-size: 15pt; font-weight: 700; margin: 22px 0 10px; display: flex; align-items: center; gap: 10px;
+     break-after: avoid; }
+h2 .num { display: inline-flex; width: 24px; height: 24px; border-radius: 7px; background: var(--primaire);
+          color: #fff; font-size: 10pt; align-items: center; justify-content: center; }
+h3 { font-size: 11.5pt; font-weight: 700; margin-bottom: 6px; break-after: avoid; }
+p { margin: 0 0 6px; }
+.p { display: inline-block; font-size: 7.5pt; font-weight: 600; color: var(--primaire);
+     background: var(--primaire-clair); border-radius: 5px; padding: 0 5px; margin-left: 4px;
+     white-space: nowrap; vertical-align: 1px; }
+.carte { border: 1px solid var(--bordure); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;
+         break-inside: avoid; }
+
+/* --- Page de garde -------------------------------------------------- */
+.garde { height: 297mm; width: 210mm; position: relative; overflow: hidden; break-after: page;
+         background: linear-gradient(160deg, #4F46E5 0%, #4338CA 55%, #312E81 100%); color: #fff;
+         padding: 28mm 22mm; display: flex; flex-direction: column; }
+.garde .cercle { position: absolute; border-radius: 50%; background: rgba(255,255,255,.06); }
+.logo { display: flex; align-items: center; gap: 12px; font-family: 'Plus Jakarta Sans'; font-weight: 800;
+        font-size: 18pt; letter-spacing: -.3px; }
+.logo svg { width: 42px; height: 42px; }
+.garde .etiquette { margin-top: 62mm; font-size: 9.5pt; font-weight: 600; letter-spacing: 2px;
+                    text-transform: uppercase; color: #C7D2FE; }
+.garde h1 { color: #fff; font-size: 32pt; line-height: 1.15; font-weight: 800; margin: 10px 0 14px;
+            letter-spacing: -.5px; }
+.garde .sous-titre { font-size: 13pt; color: #E0E7FF; max-width: 150mm; }
+.garde .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18mm; }
+.garde .badge { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+                border-radius: 999px; padding: 5px 12px; font-size: 9.5pt; font-weight: 600; }
+.garde .bas { margin-top: auto; display: flex; justify-content: space-between; font-size: 9pt; color: #C7D2FE;
+              border-top: 1px solid rgba(255,255,255,.2); padding-top: 10px; }
+
+/* --- Contenu ------------------------------------------------------------ */
+.resume { background: var(--primaire-clair); border: 1px solid #C7D2FE; border-radius: 14px;
+          padding: 16px 20px; font-size: 12.5pt; line-height: 1.6; break-inside: avoid; }
+.resume .titre-encadre { color: var(--primaire); }
+.titre-encadre .ico { width: 13px; height: 13px; vertical-align: -2px; margin-right: 6px; }
+.titre-encadre { font-family: 'Plus Jakarta Sans'; font-weight: 700; font-size: 9pt; letter-spacing: 1.2px;
+                 text-transform: uppercase; margin-bottom: 6px; }
+.objectifs { list-style: none; padding: 0; margin: 0; columns: 2; column-gap: 18px; }
+.objectifs li { padding-left: 24px; position: relative; margin-bottom: 6px; break-inside: avoid; }
+.objectifs li::before { content: ''; position: absolute; left: 0; top: 3px; width: 13px; height: 13px;
+                        border: 1.6px solid var(--primaire); border-radius: 4px; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--bordure);
+        border-radius: 12px; overflow: hidden; margin-bottom: 12px; font-size: 9.8pt; }
+th { background: var(--primaire); color: #fff; text-align: left; font-weight: 600; padding: 8px 10px; }
+td { padding: 7px 10px; border-top: 1px solid var(--bordure); vertical-align: top; }
+tr:nth-child(even) td { background: var(--fond); }
+tr { break-inside: avoid; }
+td.terme { font-weight: 700; width: 28%; }
+td.page { width: 9%; text-align: center; }
+.section ul { margin: 0; padding-left: 18px; }
+.section li { margin-bottom: 4px; }
+.section li::marker { color: var(--primaire); }
+pre { font-family: 'JetBrains Mono', monospace; font-size: 8.8pt; line-height: 1.5; background: #0F172A;
+      color: #E2E8F0; border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word;
+      margin: 8px 0; }
+.langage { font-family: 'JetBrains Mono'; font-size: 8pt; color: var(--secondaire); text-transform: uppercase; }
+.encadre { border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; break-inside: avoid; }
+.encadre ul { margin: 0; padding-left: 18px; }
+.encadre li { margin-bottom: 4px; }
+.pieges { background: var(--orange-clair); border: 1px solid #FED7AA; border-left: 5px solid var(--orange); }
+.pieges .titre-encadre { color: var(--orange); }
+.retenir { background: var(--vert-clair); border: 1px solid #BBF7D0; border-left: 5px solid var(--vert); }
+.retenir .titre-encadre { color: var(--vert); }
+.quiz { counter-reset: q; }
+.quiz .question { counter-increment: q; margin-bottom: 8px; padding-left: 28px; position: relative;
+                  break-inside: avoid; }
+.quiz .question::before { content: counter(q); position: absolute; left: 0; top: 1px; width: 20px; height: 20px;
+                          border-radius: 6px; background: var(--primaire-clair); color: var(--primaire);
+                          font-weight: 700; font-size: 9pt; text-align: center; line-height: 20px; }
+.reponses { break-before: page; }
+.reponse { margin-bottom: 8px; break-inside: avoid; }
+.reponse b { color: var(--primaire); }
+.secondaire { color: var(--secondaire); }
+</style>
+</head>
+<body>
+
+<!-- Page de garde -->
+<section class="garde">
+  <div class="cercle" style="width:150mm;height:150mm;right:-50mm;top:-40mm"></div>
+  <div class="cercle" style="width:90mm;height:90mm;left:-30mm;bottom:20mm"></div>
+  <div class="logo">
+    <svg viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#fff"/>
+      <path d="M14 12h12a8 8 0 0 1 2.2 15.7L35 36h-6.6l-6-7.6H20V36h-6V12zm6 5v6.6h5.6a3.3 3.3 0 0 0 0-6.6H20z" fill="#4F46E5"/></svg>
+    RevisIA
+  </div>
+  <div class="etiquette">Fiche de révision</div>
+  <h1>{{ f.titre }}</h1>
+  {% if f.sous_titre %}<div class="sous-titre">{{ f.sous_titre }}</div>{% endif %}
+  <div class="badges">
+    <span class="badge">{{ matiere }}</span>
+    <span class="badge">{{ minutes }} min de lecture</span>
+    <span class="badge">{{ f.notions | length }} notions</span>
+    <span class="badge">{{ date }}</span>
+  </div>
+  <div class="bas"><span>Document source : {{ document }}</span><span>Généré par RevisIA le {{ date }}</span></div>
+</section>
+
+<!-- Résumé et objectifs -->
+<div class="resume">
+  <div class="titre-encadre">Résumé</div>
+  {{ f.resume }}
+</div>
+
+<h2><span class="num">1</span>Objectifs</h2>
+<ul class="objectifs">
+  {% for o in f.objectifs %}<li>{{ o }}</li>{% endfor %}
+</ul>
+
+<!-- Notions : lues dans v_fiche_notions (JSON_TABLE) -->
+<h2><span class="num">2</span>Notions clés</h2>
+<table>
+  <tr><th>Terme</th><th>Définition</th><th style="text-align:center">Page</th></tr>
+  {% for n in notions %}
+  <tr><td class="terme">{{ n.TERME }}</td><td>{{ n.DEFINITION }}</td><td class="page"><span class="p">p. {{ n.NUM_PAGE }}</span></td></tr>
+  {% endfor %}
+</table>
+
+{% set num = namespace(v=3) %}
+{% for s in f.sections %}
+<div class="section">
+  <h2><span class="num">{{ num.v }}</span>{{ s.titre }}</h2>
+  {% set num.v = num.v + 1 %}
+  <ul>
+    {% for p in s.points %}<li>{{ p.texte }}<span class="p">p. {{ p.page }}</span></li>{% endfor %}
+  </ul>
+</div>
+{% endfor %}
+
+{% if f.comparaison %}
+<h2><span class="num">{{ num.v }}</span>{{ f.comparaison.titre }}</h2>
+{% set num.v = num.v + 1 %}
+<table>
+  <tr>{% for c in f.comparaison.colonnes %}<th>{{ c }}</th>{% endfor %}</tr>
+  {% for l in f.comparaison.lignes %}
+  <tr>{% for c in l %}<td{% if loop.first %} class="terme"{% endif %}>{{ c }}</td>{% endfor %}</tr>
+  {% endfor %}
+</table>
+{% if f.comparaison.page %}<p class="secondaire">Source <span class="p">p. {{ f.comparaison.page }}</span></p>{% endif %}
+{% endif %}
+
+{% if f.exemple %}
+<h2><span class="num">{{ num.v }}</span>Exemple : {{ f.exemple.titre }}</h2>
+{% set num.v = num.v + 1 %}
+<div class="carte">
+  <div class="langage">{{ f.exemple.langage or 'code' }}{% if f.exemple.page %} · p. {{ f.exemple.page }}{% endif %}</div>
+  <pre>{{ f.exemple.code }}</pre>
+  {% if f.exemple.explication %}<p>{{ f.exemple.explication }}</p>{% endif %}
+</div>
+{% endif %}
+
+{% if f.pieges %}
+<div class="encadre pieges" style="margin-top:18px">
+  <div class="titre-encadre"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3z" fill="none" stroke="#EA580C" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v5M12 18v.5" stroke="#EA580C" stroke-width="2.2" stroke-linecap="round"/></svg>Pièges à éviter</div>
+  <ul>{% for p in f.pieges %}<li>{{ p.texte }}<span class="p">p. {{ p.page }}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="encadre retenir">
+  <div class="titre-encadre"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#16A34A" stroke-width="2.2"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="#16A34A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>À retenir</div>
+  <ul>{% for a in f.a_retenir %}<li>{{ a }}</li>{% endfor %}</ul>
+</div>
+
+{% if f.mini_quiz %}
+<h2><span class="num">{{ num.v }}</span>Mini-quiz</h2>
+<div class="quiz">
+  {% for q in f.mini_quiz %}<div class="question">{{ q.question }}</div>{% endfor %}
+</div>
+<p class="secondaire">Les réponses sont en fin de document.</p>
+
+<div class="reponses">
+  <h2>Réponses du mini-quiz</h2>
+  {% for q in f.mini_quiz %}
+  <div class="reponse"><b>{{ loop.index }}.</b> {{ q.question }}<br>
+    <span class="secondaire">→</span> {{ q.reponse }}{% if q.page %}<span class="p">p. {{ q.page }}</span>{% endif %}</div>
+  {% endfor %}
+</div>
+{% endif %}
+
+</body>
+</html>
