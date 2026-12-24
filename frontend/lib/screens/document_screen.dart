@@ -113,6 +113,8 @@ class _DocumentState extends ConsumerState<_Document> {
   void _surlignerPage(int page) => setState(() => _pageSurlignee = page);
 
   Future<void> _supprimer() async {
+    final messager = ScaffoldMessenger.of(context);
+    final routeur = GoRouter.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -124,13 +126,16 @@ class _DocumentState extends ConsumerState<_Document> {
         ],
       ),
     );
+    if (!context.mounted) return;
     if (ok != true) return;
     try {
       await ref.read(apiProvider).supprimerDocument(widget.doc.id);
+      if (!context.mounted) return;
       rafraichirApprentissage(ref);
-      if (mounted) context.go('/documents');
+      routeur.go('/documents');
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     }
   }
 
@@ -159,16 +164,14 @@ class _DocumentState extends ConsumerState<_Document> {
       ),
       SegmentedTabs(onglets: const ['Fiche', 'QCM', 'Expliquer'], index: _onglet, onChanged: (i) => setState(() => _onglet = i)),
       const SizedBox(height: 16),
-      LayoutBuilder(builder: (context, c) {
-        if (c.maxWidth < 900) {
-          return Column(children: [contenu, const SizedBox(height: 16), panneau]);
-        }
-        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (largeurContenu(context) < 900)
+        Column(children: [contenu, const SizedBox(height: 16), panneau])
+      else
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(flex: 3, child: contenu),
           const SizedBox(width: 16),
           Expanded(flex: 2, child: panneau),
-        ]);
-      }),
+        ]),
     ]);
   }
 }
@@ -187,14 +190,17 @@ class _OngletFicheState extends ConsumerState<_OngletFiche> {
   bool _generation = false;
 
   Future<void> _generer() async {
+    final messager = ScaffoldMessenger.of(context);
     setState(() => _generation = true);
     try {
       final fiche = await ref.read(apiProvider).genererFiche(widget.doc.id);
+      if (!context.mounted) return;
       ref.invalidate(fichesProvider(widget.doc.id));
       ref.invalidate(documentsProvider);
       widget.onPassages(fiche.passages, 'Passages utilisés pour la fiche');
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     } finally {
       if (mounted) setState(() => _generation = false);
     }
@@ -263,16 +269,24 @@ class _OngletQcmState extends ConsumerState<_OngletQcm> {
   bool _generation = false;
 
   Future<void> _generer() async {
+    // récupérés avant l'await : l'onglet peut être démonté pendant la génération
+    final messager = ScaffoldMessenger.of(context);
+    final routeur = GoRouter.of(context);
     setState(() => _generation = true);
     try {
       final r = await ref.read(apiProvider).genererQcm(widget.doc.id, _nb, _difficulte);
+      if (!context.mounted) return;
       ref.invalidate(qcmDocumentProvider(widget.doc.id));
       ref.invalidate(listeQcmProvider);
-      if (mounted) context.go('/qcm/${r['qcm_id']}');
+      setState(() => _generation = false);
+      // navigation après la frame en cours : l'écran QCM se monte hors de
+      // la phase de build/layout de l'onglet
+      WidgetsBinding.instance.addPostFrameCallback((_) => routeur.go('/qcm/${r['qcm_id']}'));
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     } finally {
-      if (mounted) setState(() => _generation = false);
+      if (mounted && _generation) setState(() => _generation = false);
     }
   }
 
@@ -353,13 +367,16 @@ class _OngletExpliquerState extends ConsumerState<_OngletExpliquer> {
 
   Future<void> _demander() async {
     if (_question.text.trim().length < 3) return;
+    final messager = ScaffoldMessenger.of(context);
     setState(() => _envoi = true);
     try {
       final (reponse, passages) = await ref.read(apiProvider).expliquer(widget.doc.id, _question.text.trim());
+      if (!context.mounted) return;
       setState(() => _reponse = reponse);
       widget.onPassages(passages, 'Passages les plus proches (recherche vectorielle)');
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     } finally {
       if (mounted) setState(() => _envoi = false);
     }

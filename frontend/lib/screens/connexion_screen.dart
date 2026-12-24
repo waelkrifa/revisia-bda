@@ -41,10 +41,13 @@ class _ConnexionScreenState extends ConsumerState<ConnexionScreen> {
       final (jeton, utilisateur) = _inscription
           ? await api.inscription(_nom.text, _email.text, _motDePasse.text)
           : await api.connexion(_email.text, _motDePasse.text);
-      await ref.read(sessionProvider.notifier).ouvrir(jeton, utilisateur);
-      // données de l'utilisateur précédent éventuel
+      if (!context.mounted) return;
+      // données de l'utilisateur précédent éventuel, invalidées avant que
+      // la session ne déclenche la redirection (l'écran est alors démonté)
       rafraichirApprentissage(ref);
+      await ref.read(sessionProvider.notifier).ouvrir(jeton, utilisateur);
     } catch (e) {
+      if (!context.mounted) return;
       setState(() => _erreur = messageErreur(e));
     } finally {
       if (mounted) setState(() => _envoi = false);

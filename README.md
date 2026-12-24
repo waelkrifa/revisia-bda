@@ -70,7 +70,7 @@ flowchart LR
 | --- | --- | --- |
 | Base de données | Oracle Database 23ai Free (Docker), PL/SQL, type `VECTOR(384, FLOAT32)` | Toutes les règles métier, la recherche vectorielle, la sécurité |
 | Backend | Python 3.11, FastAPI, python-oracledb (mode thin), bcrypt, PyJWT | Authentification, extraction du texte, appel des packages |
-| IA | fastembed (ONNX, sans PyTorch), modèle all-MiniLM-L6-v2 ; LLM compatible OpenAI (Groq par défaut) | Embeddings des passages et des questions ; rédaction des fiches, QCM et explications (RAG) |
+| IA | fastembed (ONNX, sans PyTorch), modèle all-MiniLM-L6-v2 ; LLM compatible OpenAI (Groq, `openai/gpt-oss-120b`, par défaut) | Embeddings des passages et des questions ; rédaction des fiches, QCM et explications (RAG) |
 | Frontend | Flutter Web, Riverpod, go_router, dio, fl_chart | Les 7 écrans du prototype |
 
 **Parcours d'un document :**
@@ -271,7 +271,7 @@ Le fichier `.env` est ignoré par Git. Le modèle est `.env.example`.
 | `APP_USER`, `APP_USER_PASSWORD` | Schéma propriétaire des objets (`REVISIA`) et son mot de passe |
 | `DB_HOST`, `DB_PORT`, `DB_SERVICE` | Connexion du backend (`localhost`, `1521`, `FREEPDB1`) |
 | `DB_USER`, `DB_PASSWORD` | Compte du backend (`REVISIA_APP`) ; ce mot de passe est appliqué par `07_vues_recherche_securite.sql` |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | API compatible OpenAI (Groq : `https://api.groq.com/openai/v1`, `llama-3.3-70b-versatile`). Clé vide = mode démo |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | API compatible OpenAI (Groq : `https://api.groq.com/openai/v1`, modèle `openai/gpt-oss-120b`). Clé vide = mode démo |
 | `EMBEDDING_MODEL` | Modèle d'embeddings (`sentence-transformers/all-MiniLM-L6-v2`, 384 dimensions) |
 | `JWT_SECRET` | Clé de signature des jetons de connexion (longue et aléatoire) |
 | `API_PORT` | Port de l'API (8000) |

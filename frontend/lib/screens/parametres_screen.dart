@@ -79,14 +79,17 @@ class _FormulaireState extends ConsumerState<_Formulaire> {
       afficherMessage(context, 'Aucune modification');
       return;
     }
+    final messager = ScaffoldMessenger.of(context);
     setState(() => _envoi = true);
     try {
       await ref.read(apiProvider).enregistrerParametres(modifies);
+      if (!context.mounted) return;
       ref.invalidate(parametresProvider);
       ref.invalidate(journalProvider);
-      if (mounted) afficherMessage(context, '${modifies.length} paramètre(s) enregistré(s) et tracé(s) dans JOURNAL_AUDIT');
+      afficherMessageVia(messager, '${modifies.length} paramètre(s) enregistré(s) et tracé(s) dans JOURNAL_AUDIT');
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     } finally {
       if (mounted) setState(() => _envoi = false);
     }
@@ -101,13 +104,14 @@ class _FormulaireState extends ConsumerState<_Formulaire> {
     final modeDemo = ref.watch(configProvider).whenOrNull(data: (c) => c['mode_demo'] == true) ?? false;
     Widget champ(String libelle, String cle, Widget saisie) => Padding(
           padding: const EdgeInsets.only(bottom: 18),
-          child: LayoutBuilder(builder: (context, c) {
+          child: Builder(builder: (context) {
             final texte = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(libelle, style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
               Text(_description(cle), style: Polices.secondaire(taille: 12)),
             ]);
-            if (c.maxWidth < 600) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [texte, const SizedBox(height: 8), saisie]);
+            // carte : 2 × (20 de marge + 1 de bordure)
+            if (largeurContenu(context) - 42 < 600) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [texte, const SizedBox(height: 8), saisie]);
             return Row(children: [Expanded(child: texte), const SizedBox(width: 24), SizedBox(width: 300, child: saisie)]);
           }),
         );

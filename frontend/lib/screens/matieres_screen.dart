@@ -38,6 +38,7 @@ class _MatieresScreenState extends ConsumerState<MatieresScreen> {
     final nom = TextEditingController();
     var couleur = '#4F46E5';
     const palette = ['#4F46E5', '#0EA5E9', '#15803D', '#C2410C', '#DB2777', '#7C3AED'];
+    final messager = ScaffoldMessenger.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -68,27 +69,33 @@ class _MatieresScreenState extends ConsumerState<MatieresScreen> {
         ),
       ),
     );
+    if (!context.mounted) return;
     if (ok != true || nom.text.trim().isEmpty) return;
     try {
       await ref.read(apiProvider).creerMatiere(nom.text.trim(), couleur);
+      if (!context.mounted) return;
       rafraichirApprentissage(ref);
-      if (mounted) afficherMessage(context, 'Matière « ${nom.text.trim()} » créée');
+      afficherMessageVia(messager, 'Matière « ${nom.text.trim()} » créée');
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     }
   }
 
   Future<void> _ouvrir(Matiere m) async {
+    final messager = ScaffoldMessenger.of(context);
+    final routeur = GoRouter.of(context);
     try {
       final docs = await ref.read(apiProvider).documents(matiereId: m.id);
-      if (!mounted) return;
+      if (!context.mounted) return;
       if (docs.isEmpty) {
-        afficherMessage(context, 'Aucun document dans « ${m.nom} » : dépose un cours ci-dessous');
+        afficherMessageVia(messager, 'Aucun document dans « ${m.nom} » : dépose un cours ci-dessous');
       } else {
-        context.go('/documents/${docs.first.id}');
+        routeur.go('/documents/${docs.first.id}');
       }
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     }
   }
 
@@ -201,8 +208,10 @@ class _ZoneDepotState extends ConsumerState<_ZoneDepot> {
       return;
     }
     final fichier = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'md', 'txt']);
+    if (!context.mounted) return;
     if (fichier == null) return;
     final octets = await fichier.readAsBytes();
+    if (!context.mounted) return;
     setState(() {
       _fichier = fichier.name;
       _progression = 0;
@@ -212,7 +221,10 @@ class _ZoneDepotState extends ConsumerState<_ZoneDepot> {
     });
     try {
       final r = await ref.read(apiProvider).importer(matiereId, fichier.name, octets,
-          onProgress: (p) => setState(() => _progression = p * 0.3));
+          onProgress: (p) {
+            if (mounted) setState(() => _progression = p * 0.3);
+          });
+      if (!context.mounted) return;
       setState(() {
         _progression = 1;
         _etapes = List<String>.from(r['etapes']);
@@ -220,6 +232,7 @@ class _ZoneDepotState extends ConsumerState<_ZoneDepot> {
       });
       rafraichirApprentissage(ref);
     } catch (e) {
+      if (!context.mounted) return;
       setState(() {
         _progression = null;
         _erreur = messageErreur(e);

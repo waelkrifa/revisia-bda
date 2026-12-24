@@ -77,7 +77,11 @@ class _PassageQcmState extends ConsumerState<_PassageQcm> {
   @override
   void initState() {
     super.initState();
-    _charger();
+    // chargement après la première frame : pas de setState pendant le
+    // montage de l'écran (navigation go_router)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _charger();
+    });
   }
 
   Future<void> _charger() async {
@@ -88,7 +92,9 @@ class _PassageQcmState extends ConsumerState<_PassageQcm> {
     try {
       final api = ref.read(apiProvider);
       final qcm = await api.qcm(widget.qcmId);
+      if (!context.mounted) return;
       final tentative = await api.demarrerTentative(widget.qcmId); // pkg_qcm.demarrer_tentative
+      if (!context.mounted) return;
       setState(() {
         _qcm = qcm;
         _tentativeId = tentative;
@@ -98,21 +104,30 @@ class _PassageQcmState extends ConsumerState<_PassageQcm> {
       });
       ref.invalidate(tableauBordProvider);
     } catch (e) {
+      if (!context.mounted) return;
       setState(() => _erreur = e);
     }
   }
 
   Future<void> _choisir(Question q, Choix c) async {
+    final tentative = _tentativeId;
+    if (tentative == null) return; // tentative pas encore démarrée
+    final messager = ScaffoldMessenger.of(context);
     setState(() => _reponses[q.id] = c.id);
     try {
-      await ref.read(apiProvider).repondre(_tentativeId!, q.id, c.id); // trigger trg_reponse_correction
+      await ref.read(apiProvider).repondre(tentative, q.id, c.id); // trigger trg_reponse_correction
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     }
   }
 
   Future<void> _terminer() async {
-    final manquantes = _qcm!.questions.length - _reponses.length;
+    final qcm = _qcm;
+    final tentative = _tentativeId;
+    if (qcm == null || tentative == null) return;
+    final messager = ScaffoldMessenger.of(context);
+    final manquantes = qcm.questions.length - _reponses.length;
     if (manquantes > 0) {
       final ok = await showDialog<bool>(
         context: context,
@@ -125,15 +140,18 @@ class _PassageQcmState extends ConsumerState<_PassageQcm> {
           ],
         ),
       );
+      if (!context.mounted) return;
       if (ok != true) return;
     }
     setState(() => _envoi = true);
     try {
-      final r = await ref.read(apiProvider).terminer(_tentativeId!);
+      final r = await ref.read(apiProvider).terminer(tentative);
+      if (!context.mounted) return;
       setState(() => _resultat = r);
       rafraichirApprentissage(ref);
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     } finally {
       if (mounted) setState(() => _envoi = false);
     }
@@ -217,14 +235,14 @@ class _PassageQcmState extends ConsumerState<_PassageQcm> {
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       EnTete(titre: qcm.titre, sousTitre: '${qcm.matiere} · ${qcm.document} · ${qcm.difficulte}'),
-      LayoutBuilder(builder: (context, c) {
-        if (c.maxWidth < 900) return Column(children: [question, const SizedBox(height: 16), progression]);
-        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (largeurContenu(context) < 900)
+        Column(children: [question, const SizedBox(height: 16), progression])
+      else
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(flex: 3, child: question),
           const SizedBox(width: 16),
           Expanded(flex: 1, child: progression),
-        ]);
-      }),
+        ]),
     ]);
   }
 }

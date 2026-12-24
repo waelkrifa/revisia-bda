@@ -47,7 +47,7 @@ class AppShell extends ConsumerWidget {
             const _BandeauDemo(),
             Expanded(
               child: SingleChildScrollView(
-                padding: EdgeInsets.all(large ? 28 : 16),
+                padding: EdgeInsets.all(margeContenu(context)),
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1280), child: child),
@@ -259,8 +259,10 @@ class _BarreHautState extends ConsumerState<_BarreHaut> {
           tooltip: utilisateur?.email ?? '',
           onSelected: (v) async {
             if (v == 'deconnexion') {
+              final routeur = GoRouter.of(context);
               await ref.read(sessionProvider.notifier).fermer();
-              if (context.mounted) context.go('/connexion');
+              if (!context.mounted) return;
+              routeur.go('/connexion');
             }
           },
           itemBuilder: (_) => [

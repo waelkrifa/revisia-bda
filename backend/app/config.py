@@ -35,7 +35,7 @@ class Config:
 
         self.llm_base_url = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
         self.llm_api_key = os.getenv("LLM_API_KEY", "").strip()
-        self.llm_model = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+        self.llm_model = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
         self.embedding_model = os.getenv(
             "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
         self.dossier_modeles = RACINE / "backend" / "models"

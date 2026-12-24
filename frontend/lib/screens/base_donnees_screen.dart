@@ -35,9 +35,10 @@ class _BaseDonneesScreenState extends ConsumerState<BaseDonneesScreen> {
         valeur: ref.watch(resumeBaseProvider),
         onReessayer: () => ref.invalidate(resumeBaseProvider),
         chargement: const Squelette(hauteur: 120, rayon: 16),
-        donnees: (r) => LayoutBuilder(builder: (context, c) {
-          final colonnes = c.maxWidth >= 1000 ? 4 : (c.maxWidth >= 560 ? 2 : 1);
-          final largeur = (c.maxWidth - 16 * (colonnes - 1)) / colonnes;
+        donnees: (r) => Builder(builder: (context) {
+          final disponible = largeurContenu(context);
+          final colonnes = disponible >= 1000 ? 4 : (disponible >= 560 ? 2 : 1);
+          final largeur = ((disponible - 16 * (colonnes - 1)) / colonnes).floorToDouble();
           final invalides = (r['nb_invalides'] as num?)?.toInt() ?? 0;
           return Wrap(spacing: 16, runSpacing: 16, children: [
             SizedBox(width: largeur, child: StatCard(titre: 'Tables', valeur: '${r['nb_tables']}', icone: Icons.table_chart_outlined)),

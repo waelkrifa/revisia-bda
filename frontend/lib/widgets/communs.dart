@@ -4,6 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/api_client.dart';
 import '../core/theme.dart';
 
+/// Marge autour du contenu des pages (AppShell).
+double margeContenu(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= Mesures.pointDeRupture ? 28 : 16;
+
+/// Largeur disponible pour le contenu d'une page, calculée comme AppShell :
+/// écran − barre latérale − marges, au plus 1280 px.
+/// Remplace LayoutBuilder dans les pages : sous Flutter 3.50, un LayoutBuilder
+/// placé dans le SingleChildScrollView de AppShell déclenche, au survol d'un
+/// bouton, l'assertion rendering/object.dart:2685
+/// (_debugRelayoutBoundaryAlreadyMarkedNeedsLayout) puis une cascade
+/// d'erreurs (« Each child must be laid out exactly once »…).
+double largeurContenu(BuildContext context) {
+  final ecran = MediaQuery.sizeOf(context).width;
+  final barre = ecran >= Mesures.pointDeRupture ? Mesures.largeurBarreLaterale + 1 : 0;
+  final largeur = ecran - barre - 2 * margeContenu(context);
+  return (largeur > 1280 ? 1280.0 : largeur).floorToDouble().clamp(0, double.infinity);
+}
+
 /// Couleur #RRGGBB venant de la base (MATIERE.COULEUR).
 Color couleurHex(String hex) {
   final h = hex.replaceFirst('#', '');
@@ -196,11 +214,12 @@ class DataTableCard extends StatelessWidget {
       titre: titre,
       action: action,
       padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-      child: LayoutBuilder(
-        builder: (context, c) => SingleChildScrollView(
+      child: Builder(
+        builder: (context) => SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: c.maxWidth),
+            // carte : 2 × (4 de marge + 1 de bordure), plus une marge d'arrondi
+            constraints: BoxConstraints(minWidth: largeurContenu(context) - 12),
             child: DataTable(
               headingRowHeight: 40,
               dataRowMinHeight: 52,
@@ -373,8 +392,13 @@ class BarreProgression extends StatelessWidget {
   }
 }
 
-void afficherMessage(BuildContext context, String message, {bool erreur = false}) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+void afficherMessage(BuildContext context, String message, {bool erreur = false}) =>
+    afficherMessageVia(ScaffoldMessenger.of(context), message, erreur: erreur);
+
+/// Variante à utiliser après un await : le ScaffoldMessenger est récupéré
+/// avant l'await, pour ne pas relire un BuildContext peut-être démonté.
+void afficherMessageVia(ScaffoldMessengerState messager, String message, {bool erreur = false}) {
+  messager.showSnackBar(SnackBar(
     content: Text(message),
     backgroundColor: erreur ? Couleurs.erreur : Couleurs.texte,
   ));

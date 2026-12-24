@@ -29,10 +29,9 @@ class RevisiaApp extends ConsumerWidget {
       routerConfig: ref.watch(routerProvider),
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ],
+      // « delegates » (pluriel) = Material + Widgets + Cupertino : sans le
+      // délégué Cupertino, la locale fr déclenche une exception au build
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
     );
   }
 }

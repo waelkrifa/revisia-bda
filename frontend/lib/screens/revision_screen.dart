@@ -31,9 +31,11 @@ class _RevisionScreenState extends ConsumerState<RevisionScreen> {
   ];
 
   Future<void> _noter(Carte carte, int qualite) async {
+    final messager = ScaffoldMessenger.of(context);
     setState(() => _envoi = true);
     try {
       await ref.read(apiProvider).noterCarte(carte.id, qualite); // pkg_revision.maj_carte_sm2
+      if (!context.mounted) return;
       setState(() {
         _index++;
         _revues++;
@@ -41,7 +43,8 @@ class _RevisionScreenState extends ConsumerState<RevisionScreen> {
       });
       ref.invalidate(tableauBordProvider);
     } catch (e) {
-      if (mounted) afficherMessage(context, messageErreur(e), erreur: true);
+      if (!context.mounted) return;
+      afficherMessageVia(messager, messageErreur(e), erreur: true);
     } finally {
       if (mounted) setState(() => _envoi = false);
     }

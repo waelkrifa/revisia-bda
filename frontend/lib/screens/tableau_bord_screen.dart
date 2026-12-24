@@ -67,10 +67,11 @@ class _Contenu extends StatelessWidget {
       ),
     ];
 
-    return LayoutBuilder(builder: (context, c) {
-      final colonnes = c.maxWidth >= 1000 ? 4 : (c.maxWidth >= 560 ? 2 : 1);
-      final largeur = (c.maxWidth - 16 * (colonnes - 1)) / colonnes;
-      final deuxColonnes = c.maxWidth >= 900;
+    return Builder(builder: (context) {
+      final disponible = largeurContenu(context);
+      final colonnes = disponible >= 1000 ? 4 : (disponible >= 560 ? 2 : 1);
+      final largeur = ((disponible - 16 * (colonnes - 1)) / colonnes).floorToDouble();
+      final deuxColonnes = disponible >= 900;
       final graphique = SectionCard(
         titre: 'Cartes revues sur 7 jours',
         sousTitre: 'Historique des révisions SM-2',
