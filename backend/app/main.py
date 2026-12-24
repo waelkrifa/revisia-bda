@@ -6,10 +6,12 @@ Lancement (depuis /backend, venv activé) :
 from contextlib import asynccontextmanager
 import importlib
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import db
 from .config import get_config
@@ -80,3 +82,17 @@ for nom in ROUTEURS:
             continue
         raise
     app.include_router(module.router)
+
+
+# Interface Flutter compilée (scripts/partager.ps1) :
+#   flutter build web --release --base-href /app/ --dart-define=API_URL=same-origin
+# Servie sur /app, à la même adresse que l'API : un seul port à exposer par le
+# tunnel, et pas de CORS. Monté après les routeurs : les routes de l'API ne
+# changent pas. Sans build, rien n'est monté (développement, tests).
+DOSSIER_WEB = Path(__file__).resolve().parents[2] / "frontend" / "build" / "web"
+if (DOSSIER_WEB / "index.html").is_file():
+    app.mount("/app", StaticFiles(directory=DOSSIER_WEB, html=True), name="app")
+
+    @app.get("/", include_in_schema=False)
+    def accueil():
+        return RedirectResponse("/app/")

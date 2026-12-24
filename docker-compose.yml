@@ -6,7 +6,9 @@ services:
     # relancé automatiquement avec Docker Desktop (après une mise en veille par exemple)
     restart: unless-stopped
     ports:
-      - "1521:1521"
+      # 127.0.0.1 uniquement : Oracle n'est joignable que depuis ce PC (jamais
+      # depuis le réseau, ni par le tunnel de scripts/partager.ps1)
+      - "127.0.0.1:1521:1521"
     environment:
       ORACLE_PASSWORD: ${ORACLE_PASSWORD}
       APP_USER: ${APP_USER}

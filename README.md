@@ -23,10 +23,11 @@ Le backend Python n'écrit jamais directement dans une table : il appelle les pr
 4. [Objets PL/SQL](#objets-plsql)
 5. [Installation pas à pas](#installation-pas-à-pas)
 6. [Lancer le projet](#lancer-le-projet)
-7. [Variables du fichier .env](#variables-du-fichier-env)
-8. [Comptes de test](#comptes-de-test)
-9. [Tests et performance](#tests-et-performance)
-10. [Structure du dépôt](#structure-du-dépôt)
+7. [Partager une démo](#partager-une-démo)
+8. [Variables du fichier .env](#variables-du-fichier-env)
+9. [Comptes de test](#comptes-de-test)
+10. [Tests et performance](#tests-et-performance)
+11. [Structure du dépôt](#structure-du-dépôt)
 
 ---
 
@@ -250,6 +251,7 @@ Une fois l'installation faite, trois scripts suffisent au quotidien :
 | Démarrer Oracle, l'API (8000) et Flutter (5000) | `.\scripts\demarrer.ps1` | `bash scripts/demarrer.sh` |
 | Arrêter l'API et Oracle | `.\scripts\arreter.ps1` | `bash scripts/arreter.sh` |
 | Réinstaller le schéma (`99_installer_tout.sql`) | `.\scripts\reinitialiser_base.ps1` | `bash scripts/reinitialiser_base.sh` |
+| Partager une démo par un lien public ([détails](#partager-une-démo)) | `.\scripts\partager.ps1` | — |
 
 `demarrer` enchaîne les étapes suivantes :
 1. il attend que le healthcheck d'Oracle soit « healthy » ;
@@ -258,6 +260,32 @@ Une fois l'installation faite, trois scripts suffisent au quotidien :
 4. il lance `flutter run -d chrome --web-port 5000`.
 
 `reinitialiser_base` lit `DB_PASSWORD` dans `.env` et le transmet au conteneur par une variable d'environnement : le mot de passe n'est ni affiché ni écrit dans un fichier.
+
+---
+
+## Partager une démo
+
+Pour faire tester l'interface depuis un autre PC sans rien y installer, `scripts/partager.ps1` ouvre un lien public temporaire avec un tunnel Cloudflare (Quick Tunnel, sans compte) :
+
+```powershell
+.\scriptsrreter.ps1     # libère le port 8000 si l'API de développement tourne
+.\scripts\partager.ps1    # Ctrl+C pour arrêter le partage
+```
+
+Le script :
+1. vérifie qu'Oracle est « healthy » ;
+2. compile l'interface avec `flutter build web --release --base-href /app/ --dart-define=API_URL=same-origin` ;
+3. lance l'API sur le port 8000. FastAPI sert aussi l'interface compilée (`frontend/build/web`) sur `/app/`, et `/` redirige vers `/app/`. Les routes de l'API ne changent pas ;
+4. installe `cloudflared` si besoin (`winget install -e --id Cloudflare.cloudflared`), puis lance `cloudflared tunnel --url http://localhost:8000` ;
+5. affiche le lien `https://xxxx.trycloudflare.com/app/` et les [comptes de test](#comptes-de-test).
+
+Options : `-SansBuild` réutilise un build déjà fait, et `-Port 8002` choisit un autre port.
+
+**Pourquoi `same-origin` :** l'application est compilée sans adresse d'API en dur. Elle appelle l'API à l'adresse de la page (`Uri.base.origin`), donc le même build fonctionne en local et derrière le tunnel. Comme tout passe par une seule origine, il n'y a pas de CORS à configurer. Sans `--dart-define`, Flutter appelle `http://localhost:8000` (développement).
+
+**Ce qui est exposé :** uniquement le port de l'API, c'est-à-dire l'interface, les routes REST et la documentation `/docs`. **Le port 1521 d'Oracle n'est jamais exposé** : dans `docker-compose.yml`, il n'écoute que sur `127.0.0.1`, et le backend s'y connecte en local.
+
+Le lien change à chaque lancement et reste ouvert tant que le script tourne. Toute personne qui le connaît peut se connecter avec les comptes de test et consommer la clé LLM du `.env`. Arrête le partage après la démo.
 
 ---
 
