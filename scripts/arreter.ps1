@@ -4,6 +4,8 @@ $racine = Split-Path -Parent $PSScriptRoot
 Set-Location $racine
 . (Join-Path $PSScriptRoot 'commun.ps1')
 
+Stop-ApiDocker
+
 # PID enregistré par demarrer.ps1 : arbre complet (/T), dont l'enfant de --reload
 $fichierPid = Join-Path $racine 'backend\.uvicorn.pid'
 if (Test-Path $fichierPid) {

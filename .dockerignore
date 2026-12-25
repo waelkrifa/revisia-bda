@@ -1,0 +1,9 @@
+# Liste blanche : seul ce qui est nécessaire à l'image est envoyé à Docker.
+# Le .env, le venv et les journaux ne peuvent donc pas s'y retrouver.
+*
+!backend/requirements.txt
+!backend/app
+!backend/web
+!database
+!docs/exemple_cours.md
+**/__pycache__

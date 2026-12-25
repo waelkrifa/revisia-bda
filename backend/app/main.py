@@ -6,6 +6,8 @@ Lancement (depuis /backend, venv activé) :
 from contextlib import asynccontextmanager
 import importlib
 import logging
+import os
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -34,6 +36,9 @@ async def cycle_de_vie(_app: FastAPI):
         embeddings.charger_modele()
     except ImportError:
         pass
+    if os.getenv("PRECHAUFFER_PDF") == "1":   # image Docker uniquement
+        from .pdf.rendu import prechauffer
+        threading.Thread(target=prechauffer, daemon=True).start()
     yield
     db.fermer_pool()
 
@@ -93,9 +98,13 @@ for nom in ROUTEURS:
 #   flutter build web --release --base-href /app/ --dart-define=API_URL=same-origin
 # Servie sur /app, à la même adresse que l'API : un seul port à exposer par le
 # tunnel, et pas de CORS. Monté après les routeurs : les routes de l'API ne
-# changent pas. Sans build, rien n'est monté (développement, tests).
-DOSSIER_WEB = Path(__file__).resolve().parents[2] / "frontend" / "build" / "web"
-if (DOSSIER_WEB / "index.html").is_file():
+# changent pas.
+# Le build de développement est prioritaire ; sinon la version précompilée du
+# dépôt (backend/web, scripts/construire_web.ps1), celle de l'image Docker.
+RACINE = Path(__file__).resolve().parents[2]
+DOSSIER_WEB = next((d for d in (RACINE / "frontend" / "build" / "web", RACINE / "backend" / "web")
+                    if (d / "index.html").is_file()), None)
+if DOSSIER_WEB:
     app.mount("/app", StaticFiles(directory=DOSSIER_WEB, html=True), name="app")
 
     @app.get("/", include_in_schema=False)

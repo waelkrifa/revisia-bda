@@ -1,3 +1,7 @@
+# RevisIA : base Oracle + API et interface web.
+#   cp .env.example .env     (rien à remplir)
+#   docker compose up -d     puis http://localhost:8000/app
+# En développement, scripts/demarrer ne lance que le service « oracle ».
 services:
   oracle:
     # image complète : le tag 23-slim du 17/11/2026 contenait un FREE.7z vide
@@ -5,14 +9,16 @@ services:
     container_name: revisia-oracle
     # relancé automatiquement avec Docker Desktop (après une mise en veille par exemple)
     restart: unless-stopped
+    # Oracle a besoin de plus que les 10 s par défaut pour se fermer proprement
+    stop_grace_period: 60s
     ports:
       # 127.0.0.1 uniquement : Oracle n'est joignable que depuis ce PC (jamais
       # depuis le réseau, ni par le tunnel de scripts/partager.ps1)
       - "127.0.0.1:1521:1521"
     environment:
-      ORACLE_PASSWORD: ${ORACLE_PASSWORD}
-      APP_USER: ${APP_USER}
-      APP_USER_PASSWORD: ${APP_USER_PASSWORD}
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:?copie d'abord .env.example en .env}
+      APP_USER: ${APP_USER:?copie d'abord .env.example en .env}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD:?copie d'abord .env.example en .env}
     volumes:
       - oracle-data:/opt/oracle/oradata
       # exécuté une seule fois, à la première création de la base
@@ -22,7 +28,44 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
-      start_period: 60s
+      # la première création de la base peut être lente sur un petit PC
+      start_period: 600s
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: revisia-api
+    container_name: revisia-api
+    restart: unless-stopped
+    # processus 1 qui récupère les processus terminés de Chromium (export PDF)
+    init: true
+    depends_on:
+      oracle:
+        condition: service_healthy
+    ports:
+      # API_PORT du .env si le port 8000 est déjà pris
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    environment:
+      # dans le réseau Docker, Oracle s'appelle « oracle » (prioritaire sur le .env)
+      DB_HOST: oracle
+      DB_PORT: "1521"
+    volumes:
+      # Monté plutôt que lu par env_file : « docker compose restart api » suffit
+      # ainsi pour prendre en compte une clé LLM_API_KEY ajoutée au .env
+      - type: bind
+        source: ./.env
+        target: /srv/revisia/.env
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      # installation de la base au premier démarrage
+      start_period: 600s
 
 volumes:
   oracle-data:

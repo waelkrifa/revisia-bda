@@ -25,8 +25,9 @@ Set-Location $racine
 . (Join-Path $PSScriptRoot 'commun.ps1')
 
 Write-Host '1/4 Oracle...'
-Invoke-Externe 'docker compose up a échoué' { docker compose up -d }
+Invoke-Externe 'docker compose up a échoué' { docker compose up -d oracle }
 Wait-Oracle
+Stop-ApiDocker
 
 $py = Join-Path $racine 'backend\.venv\Scripts\python.exe'
 if (-not (Test-Path $py)) { throw "Environnement Python absent : lance d'abord scripts\demarrer.ps1" }

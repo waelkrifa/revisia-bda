@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 RACINE=$(pwd)
 
 echo "1/4 Oracle..."
-docker compose up -d
+docker compose stop api >/dev/null 2>&1 || true
+docker compose up -d oracle   # sans le conteneur api : uvicorn utilise le port 8000
 printf "   attente du healthcheck"
 for i in $(seq 1 90); do
   etat=$(docker inspect -f '{{.State.Health.Status}}' revisia-oracle 2>/dev/null || echo absent)

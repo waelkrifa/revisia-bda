@@ -5,9 +5,10 @@ Set-Location $racine
 . (Join-Path $PSScriptRoot 'commun.ps1')
 
 Write-Host '1/4 Oracle...'
-Invoke-Externe 'docker compose up a échoué' { docker compose up -d }
+Invoke-Externe 'docker compose up a échoué' { docker compose up -d oracle }
 Wait-Oracle
 
+Stop-ApiDocker
 # sinon uvicorn ou Flutter échoue sans message visible (journal caché)
 foreach ($port in 8000, 5000) {
     $occupants = @(Get-OccupantsPort $port)

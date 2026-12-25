@@ -190,7 +190,11 @@ CREATE OR REPLACE PACKAGE BODY pkg_admin AS
         v_curseur SYS_REFCURSOR;
     BEGIN
         OPEN v_curseur FOR
-            SELECT OBJECT_NAME AS NOM, OBJECT_TYPE AS TYPE, STATUS AS STATUT,
+            -- une vue matérialisée passe à INVALID dès que ses tables changent :
+            -- ce n'est pas une erreur, son contenu est seulement à rafraîchir
+            SELECT OBJECT_NAME AS NOM, OBJECT_TYPE AS TYPE,
+                   CASE WHEN OBJECT_TYPE = 'MATERIALIZED VIEW' AND STATUS = 'INVALID'
+                        THEN 'À RAFRAÎCHIR' ELSE STATUS END AS STATUT,
                    LAST_DDL_TIME AS DERNIERE_MODIF
               FROM USER_OBJECTS
              WHERE OBJECT_TYPE IN ('PACKAGE', 'PACKAGE BODY', 'TRIGGER', 'FUNCTION',

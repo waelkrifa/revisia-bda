@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 import re
 import unicodedata
 from datetime import datetime
@@ -21,6 +22,8 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from ..schemas import FicheStructuree
+
+log = logging.getLogger("revisia.pdf")
 
 DOSSIER = Path(__file__).resolve().parent
 # (famille CSS, graisse) -> fichier. Instances statiques des polices
@@ -88,6 +91,23 @@ def html_fiche(fiche: FicheStructuree, notions: list[dict], matiere: str, docume
         f=fiche, notions=notions, matiere=matiere, document=document,
         date=date_longue(date_generation), minutes=temps_lecture(fiche),
         css_polices=_css_polices())
+
+
+def prechauffer() -> None:
+    """Lance puis ferme Chromium une fois. Le premier lancement lit tout le
+    navigateur sur le disque (15 s ou plus sur un petit PC) : autant le faire
+    au démarrage du conteneur que pendant le premier téléchargement."""
+    from playwright.sync_api import sync_playwright
+
+    try:
+        with sync_playwright() as p:
+            navigateur = p.chromium.launch()
+            page = navigateur.new_page()
+            page.set_content("<p>RevisIA</p>")
+            page.pdf()
+            navigateur.close()
+    except Exception as exc:   # simple optimisation : jamais bloquante
+        log.warning("Préchauffage de Chromium impossible : %s", exc)
 
 
 def pdf_fiche(fiche: FicheStructuree, notions: list[dict], matiere: str, document: str,

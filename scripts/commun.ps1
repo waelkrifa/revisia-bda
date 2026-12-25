@@ -24,6 +24,15 @@ function Wait-Oracle {
     if ($etat -ne 'healthy') { throw "Oracle n'est pas prêt (docker compose logs oracle)" }
 }
 
+# Arrête la démo Docker (service api) si elle tourne : elle utilise aussi le port 8000
+function Stop-ApiDocker {
+    $ErrorActionPreference = 'Continue'
+    if (docker ps -q --filter 'name=^revisia-api$' 2>$null) {
+        Write-Host 'Arrêt du conteneur revisia-api (démo Docker)'
+        docker stop revisia-api 2>&1 | Out-Null
+    }
+}
+
 # --- Ports -------------------------------------------------------------
 # Pourquoi ne pas se contenter du PID enregistré : uvicorn --reload lance un
 # processus enfant qui hérite du socket d'écoute. Si le parent disparaît,
@@ -64,6 +73,12 @@ function Stop-ProcessusPort([int]$Port, [int]$AttenteSecondes = 15) {
             $cibles = @(Get-Descendants $id $tous) + $id
             foreach ($c in $cibles) {
                 $p = Get-Process -Id $c -ErrorAction SilentlyContinue
+                # port publié par un conteneur : le processus est Docker Desktop
+                # lui-même, l'arrêter couperait aussi Oracle
+                if ($p -and $p.ProcessName -match '^(com\.docker|wslrelay|vpnkit|dockerd)') {
+                    Write-Host "  port $Port : utilisé par un conteneur Docker (voir docker ps), laissé en place" -ForegroundColor Yellow
+                    return $false
+                }
                 if ($p) {
                     Write-Host "  port $Port : arrêt de $($p.ProcessName) (PID $c)"
                     Stop-Process -Id $c -Force -ErrorAction SilentlyContinue
