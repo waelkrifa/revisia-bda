@@ -31,8 +31,11 @@ OK     INSERT ... SELECT de 3 réponses sans ORA-04091
 OK     EST_JUSTE corrigé par trg_reponse_correction (3 justes)
 OK     score recalculé après l'instruction = 75 (obtenu 75)
 OK     UPDATE multi-lignes vers de mauvais choix : score 0 (obtenu 0)
+--- 6. Fiche structurée JSON
+OK     v_fiche_notions extrait la notion B-tree avec JSON_TABLE
+OK     page non numérique refusée par le schéma JSON (ORA-20060)
 
-Bilan test_plsql.sql : 26 OK, 0 ECHEC
+Bilan test_plsql.sql : 28 OK, 0 ECHEC
 
 === Tests des triggers (parties 1 à 4)
 --- 1. trg_reponse_correction
@@ -45,7 +48,7 @@ OK     INSERT ... SELECT de 4 lignes : pas d'ORA-04091, score = 60
 OK     terminer_tentative confirme le même score (60)
 --- 3. trg_doc_statut_qcm et trg_doc_statut_fiche
 OK     QCM refusé sur un document EN_ATTENTE (ORA-20010)
-ORA-20010: Génération du QCM refusée : le document 10350 est au statut EN_ATTENTE (INDEXE attendu)
+ORA-20010: Génération du QCM refusée : le document 25 est au statut EN_ATTENTE (INDEXE attendu)
 ORA-06512: at "REVISIA.TRG_DOC_STATUT_QCM", line 6
 ORA-04088: error during execution of trigger
 'REVISIA.TRG_DOC_STATUT_QCM'
@@ -53,10 +56,10 @@ OK     fiche refusée sur un document EN_ATTENTE (ORA-20010)
 OK     QCM accepté sur un document INDEXE
 --- 4. trg_audit_document et trg_audit_tentative
 OK     UPDATE puis DELETE d'un document : 2 lignes d'audit, UTILISATEUR = REVISIA
-OK     détails : [sarra@revisia.tn] ID=10350, STATUT EN_ATTENTE -> ERREUR
+OK     détails : [sarra@revisia.tn] ID=25, STATUT EN_ATTENTE -> ERREUR
 OK     tentative : INSERT + UPDATE de statut audités, pas les scores provisoires (2 lignes)
-INSERT ID=282490, QCM_ID=2, UTILISATEUR_ID=3, STATUT=EN_COURS
-UPDATE ID=282490, STATUT EN_COURS -> TERMINEE, SCORE=40
+INSERT ID=28, QCM_ID=2, UTILISATEUR_ID=3, STATUT=EN_COURS
+UPDATE ID=28, STATUT EN_COURS -> TERMINEE, SCORE=40
 
 === 5. Démonstration de la table mutante (ORA-04091)
 
@@ -99,9 +102,9 @@ OK     pkg_compte.creer_matiere autorisé et visible dans la vue
 Bilan test_securite.sql : 10 OK, 0 ECHEC
 
 ================ Récapitulatif des tests PL/SQL ================
-OK     test_plsql.sql          26 OK    0 ECHEC
+OK     test_plsql.sql          28 OK    0 ECHEC
 OK     test_triggers.sql       14 OK    0 ECHEC
 OK     test_securite.sql       10 OK    0 ECHEC
 ----------------------------------------------------------------
-OK     TOTAL                   50 OK    0 ECHEC
+OK     TOTAL                   52 OK    0 ECHEC
 code=0

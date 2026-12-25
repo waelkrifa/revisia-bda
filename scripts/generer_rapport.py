@@ -7,6 +7,9 @@ Le .docx est écrit avec python-docx. L'export PDF passe par Microsoft Word
 (automatisation COM, comme docx2pdf) : Word met d'abord à jour la table
 des matières, puis enregistre le .docx et exporte le PDF. Sans Word, seul
 le .docx est produit (table des matières à mettre à jour à l'ouverture).
+
+La page de garde et la mise en page suivent le modèle de mémoire de
+l'ISIMM ; les images viennent de docs/garde/ (scripts/extraire_garde.py).
 """
 from __future__ import annotations
 
@@ -25,12 +28,12 @@ from docx.shared import Cm, Pt, RGBColor
 RACINE = Path(__file__).resolve().parents[1]
 DOCS = RACINE / "docs"
 CAPTURES = DOCS / "captures"
+GARDE = DOCS / "garde"
 SORTIE_DOCX = DOCS / "rapport_revisia.docx"
 SORTIE_PDF = DOCS / "rapport_revisia.pdf"
 
-PRIMAIRE = RGBColor(0x4F, 0x46, 0xE5)
-TEXTE = RGBColor(0x0F, 0x17, 0x2A)
-SECONDAIRE = RGBColor(0x64, 0x74, 0x8B)
+NOIR = RGBColor(0, 0, 0)
+POLICE = "Times New Roman"
 
 
 # --------------------------------------------------------------------------
@@ -67,6 +70,16 @@ def champ(paragraphe, instruction: str, texte_provisoire: str = "") -> None:
     run._r.append(fin)
 
 
+def filet(paragraphe, cote: str) -> None:
+    """Trait horizontal sous (bottom) ou sur (top) un paragraphe."""
+    bords = OxmlElement("w:pBdr")
+    b = OxmlElement(f"w:{cote}")
+    for cle, valeur in (("val", "single"), ("sz", "6"), ("space", "4"), ("color", "000000")):
+        b.set(qn(f"w:{cle}"), valeur)
+    bords.append(b)
+    paragraphe._p.get_or_add_pPr().append(bords)
+
+
 class Rapport:
     def __init__(self) -> None:
         self.doc = Document()
@@ -78,16 +91,16 @@ class Rapport:
     def _styles(self) -> None:
         s = self.doc.styles
         normal = s["Normal"]
-        normal.font.name = "Calibri"
+        normal.font.name = POLICE
         normal.font.size = Pt(11)
-        normal.font.color.rgb = TEXTE
-        normal.element.rPr.rFonts.set(qn("w:eastAsia"), "Calibri")
+        normal.font.color.rgb = NOIR
+        normal.element.rPr.rFonts.set(qn("w:eastAsia"), POLICE)
         pf = normal.paragraph_format
-        pf.space_after = Pt(6)
-        pf.line_spacing = 1.12
-        for niveau, taille, avant in ((1, 16, 18), (2, 13, 12), (3, 11.5, 8)):
+        pf.space_after = Pt(4)
+        pf.line_spacing = 1.08
+        for niveau, taille, avant in ((1, 18, 14), (2, 13, 8), (3, 12, 8)):
             h = s[f"Heading {niveau}"]
-            h.font.name = "Calibri"
+            h.font.name = POLICE
             # le thème Word imposerait sa police aux titres : on retire ces attributs
             polices = h.element.rPr.rFonts
             for attr in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
@@ -95,15 +108,19 @@ class Rapport:
                     del polices.attrib[qn(attr)]
             h.font.size = Pt(taille)
             h.font.bold = True
-            h.font.color.rgb = PRIMAIRE if niveau == 1 else TEXTE
+            h.font.color.rgb = NOIR
             h.paragraph_format.space_before = Pt(avant)
-            h.paragraph_format.space_after = Pt(6)
+            h.paragraph_format.space_after = Pt(4)
             h.paragraph_format.keep_with_next = True
+            if niveau == 1:   # titres de chapitre centrés, comme dans le modèle
+                h.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                h.paragraph_format.space_after = Pt(8)
         section = self.doc.sections[0]
         section.page_height, section.page_width = Cm(29.7), Cm(21.0)
         for cote in ("left_margin", "right_margin"):
-            setattr(section, cote, Cm(2.3))
-        section.top_margin = section.bottom_margin = Cm(2.2)
+            setattr(section, cote, Cm(2.5))
+        section.top_margin = section.bottom_margin = Cm(2.3)
+        section.header_distance = section.footer_distance = Cm(1.2)
 
     # -- blocs de texte -------------------------------------------------
     def titre(self, texte: str, niveau: int = 1) -> None:
@@ -113,6 +130,7 @@ class Rapport:
         """Paragraphe ; **gras** et `code` sont reconnus."""
         p = self.doc.add_paragraph()
         p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p.paragraph_format.first_line_indent = Cm(0.9)
         self._riche(p, texte, italique)
 
     def _riche(self, p, texte: str, italique: bool = False) -> None:
@@ -189,19 +207,24 @@ class Rapport:
         self.doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
     def legende(self, texte: str, prefixe: str = "Figure") -> None:
-        if prefixe == "Figure":
-            self.n_figure += 1
-            texte = f"Figure {self.n_figure} – {texte}"
-        elif prefixe == "Tableau":
-            self.n_tableau += 1
-            texte = f"Tableau {self.n_tableau} – {texte}"
         p = self.doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.space_after = Pt(8)
+        if prefixe == "Figure":
+            self.n_figure += 1
+            self._etiquette(p, f"Figure {self.n_figure}", 10)
+        elif prefixe == "Tableau":
+            self.n_tableau += 1
+            self._etiquette(p, f"Tableau {self.n_tableau}", 10)
+        p.add_run(texte).font.size = Pt(10)
+
+    @staticmethod
+    def _etiquette(p, texte: str, taille: float) -> None:
+        """« Figure 3 – » en petites capitales."""
         r = p.add_run(texte)
-        r.italic = True
-        r.font.size = Pt(9)
-        r.font.color.rgb = SECONDAIRE
+        r.font.small_caps = True
+        r.font.size = Pt(taille)
+        p.add_run(" – ").font.size = Pt(taille)
 
     def image(self, fichier: str, largeur_cm: float, legende: str) -> None:
         p = self.doc.add_paragraph()
@@ -225,10 +248,8 @@ class Rapport:
                 q = c.add_paragraph()
                 q.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 q.paragraph_format.space_after = Pt(6)
-                r = q.add_run(f"Figure {self.n_figure} – {leg}")
-                r.italic = True
-                r.font.size = Pt(8.5)
-                r.font.color.rgb = SECONDAIRE
+                self._etiquette(q, f"Figure {self.n_figure}", 9)
+                q.add_run(leg).font.size = Pt(9)
         self.doc.add_paragraph().paragraph_format.space_after = Pt(0)
 
     def tableau(self, entetes: list[str], lignes: list[list[str]], largeurs_cm: list[float],
@@ -238,7 +259,7 @@ class Rapport:
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
         for i, (cellule, texte) in enumerate(zip(t.rows[0].cells, entetes)):
             cellule.width = Cm(largeurs_cm[i])
-            ombrer(cellule._tc, "EEF2FF")
+            ombrer(cellule._tc, "E3E3E3")
             p = cellule.paragraphs[0]
             r = p.add_run(texte)
             r.bold = True
@@ -260,7 +281,7 @@ class Rapport:
             b = OxmlElement(f"w:{cote}")
             b.set(qn("w:val"), "single")
             b.set(qn("w:sz"), "4")
-            b.set(qn("w:color"), "CBD5E1")
+            b.set(qn("w:color"), "555555")
             bords.append(b)
         t._tbl.tblPr.append(bords)
         self.legende(legende, "Tableau")
@@ -272,70 +293,132 @@ class Rapport:
 # --------------------------------------------------------------------------
 # Contenu
 # --------------------------------------------------------------------------
+def _ancrer(paragraphe, fichier: str, x: float, y: float, largeur: float, hauteur: float,
+            derriere: bool = False) -> None:
+    """Image à une position absolue de la page (points), éventuellement derrière le texte."""
+    forme = paragraphe.add_run().add_picture(str(GARDE / fichier), width=Pt(largeur), height=Pt(hauteur))
+    enligne = forme._inline
+    ancre = OxmlElement("wp:anchor")
+    for cle, valeur in (("distT", 0), ("distB", 0), ("distL", 0), ("distR", 0), ("simplePos", 0),
+                        ("relativeHeight", 0 if derriere else 10), ("behindDoc", int(derriere)),
+                        ("locked", 0), ("layoutInCell", 1), ("allowOverlap", 1)):
+        ancre.set(cle, str(valeur))
+    simple = OxmlElement("wp:simplePos")
+    simple.set("x", "0")
+    simple.set("y", "0")
+    ancre.append(simple)
+    for axe, valeur in (("H", x), ("V", y)):
+        pos = OxmlElement(f"wp:position{axe}")
+        pos.set("relativeFrom", "page")
+        decalage = OxmlElement("wp:posOffset")
+        decalage.text = str(int(Pt(valeur)))
+        pos.append(decalage)
+        ancre.append(pos)
+    enfants = list(enligne)
+    ancre.append(enfants[0])                      # wp:extent
+    ancre.append(OxmlElement("wp:wrapNone"))
+    for e in enfants[1:]:                         # docPr, cNvGraphicFramePr, graphic
+        ancre.append(e)
+    enligne.getparent().replace(enligne, ancre)
+
+
+def _cadre(d, x: float, y: float, largeur: float, hauteur: float):
+    """Paragraphe dans un cadre à une position absolue de la page (points)."""
+    p = d.add_paragraph()
+    pf = p.paragraph_format
+    pf.space_before = pf.space_after = Pt(0)
+    pf.line_spacing = Pt(hauteur)                 # interligne exact
+    cadre = OxmlElement("w:framePr")
+    for cle, valeur in (("w", largeur * 20), ("h", hauteur * 20), ("hRule", "exact"), ("wrap", "around"),
+                        ("vAnchor", "page"), ("hAnchor", "page"), ("x", x * 20), ("y", y * 20)):
+        cadre.set(qn(f"w:{cle}"), valeur if isinstance(valeur, str) else str(round(valeur)))
+    p._p.get_or_add_pPr().insert(0, cadre)
+    return p
+
+
 def page_de_titre(r: Rapport) -> None:
+    """Même disposition que la page 1 du modèle (positions relevées en points)."""
     d = r.doc
-    for _ in range(5):
-        d.add_paragraph()
-    p = d.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    t = p.add_run("RevisIA")
-    t.bold = True
-    t.font.size = Pt(40)
-    t.font.color.rgb = PRIMAIRE
-    p = d.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    t = p.add_run("Assistant de révision intelligent")
-    t.font.size = Pt(18)
-    t.font.color.rgb = TEXTE
-    p = d.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p.paragraph_format.space_before = Pt(6)
-    t = p.add_run("Fiches, QCM et explications citées à partir d'un cours, révision espacée SM-2,\n"
-                  "logique métier en PL/SQL sur Oracle Database 23ai")
-    t.font.size = Pt(11.5)
-    t.font.color.rgb = SECONDAIRE
-    for _ in range(6):
-        d.add_paragraph()
-    for texte, taille, gras in (("Rapport de projet", 13, True),
-                                ("Matière : Bases de données avancées", 12, False),
-                                ("Master Professionnel Génie Logiciel – ISIMM", 12, False),
-                                ("", 8, False),
-                                ("Réalisé par : Wael Krifa", 12, True),
-                                ("Année universitaire 2026-2027", 12, False)):
-        p = d.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_after = Pt(2)
+    fond = d.add_paragraph()
+    _ancrer(fond, "vagues.png", 0, 333, 596, 171, derriere=True)
+    _ancrer(fond, "isimm.png", 53, 69, 68, 70)
+    _ancrer(fond, "universite_monastir.png", 467, 71, 56, 65)
+    _ancrer(fond, "revisia.png", 263, 587, 72, 71)
+
+    def ligne(texte: str, y: float, taille: float, police: str = POLICE, gras: bool = True,
+              italique: bool = False, x: float = 40, largeur: float = 515,
+              alignement=WD_ALIGN_PARAGRAPH.CENTER) -> None:
+        p = _cadre(d, x, y, largeur, taille * 1.25)
+        p.alignment = alignement
         t = p.add_run(texte)
+        t.font.name = police
         t.font.size = Pt(taille)
-        t.bold = gras
-    for _ in range(4):
-        d.add_paragraph()
-    p = d.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    t = p.add_run("Dépôt : https://github.com/waelkrifa/revisia-bda")
-    t.font.size = Pt(10)
-    t.font.color.rgb = SECONDAIRE
+        t.bold, t.italic = gras, italique
+
+    gauche = WD_ALIGN_PARAGRAPH.LEFT
+    ligne("République Tunisienne", 53.7, 10, italique=True, x=50, largeur=130, alignement=gauche)
+    for i, texte in enumerate(("*****", "Ministère de l’Enseignement Supérieur et de la Recherche Scientifique",
+                               "*****", "Université de Monastir",
+                               "*****", "Institut Supérieur d’Informatique et de Mathématiques de Monastir",
+                               "*****", "Département Informatique")):
+        ligne(texte, 65.2 + 11.42 * i, 10, italique=True, x=130, largeur=335)
+    ligne("Version : 2.0", 166.7, 12, x=405, largeur=125, alignement=gauche)
+
+    ligne("Rapport de Projet", 197.7, 36, "Cambria")
+    ligne("Universitaire", 241.1, 36, "Cambria")
+    ligne("Présenté dans le cadre du", 305.8, 12, "Arial", italique=True)
+    ligne("Master Professionnel", 337.5, 16, "Arial Black", gras=False)
+    ligne("Génie Logiciel", 358, 16, "Arial Black", gras=False)
+    ligne("Matière :", 387.9, 12, "Arial", italique=True)
+    ligne("Bases de données avancées", 411, 16, "Arial Black", gras=False)
+    ligne("par", 450.8, 12, "Arial", italique=True)
+    ligne("Wael Krifa", 478.1, 14, italique=True)
+
+    for y in (514, 664.8):   # double trait, épais puis fin
+        p = _cadre(d, 202.6, y, 190, 8)
+        bords = OxmlElement("w:pBdr")
+        b = OxmlElement("w:top")
+        for cle, valeur in (("val", "thinThickSmallGap"), ("sz", "24"), ("space", "0"), ("color", "000000")):
+            b.set(qn(f"w:{cle}"), valeur)
+        bords.append(b)
+        p._p.get_or_add_pPr().append(bords)
+    ligne("RevisIA : assistant de révision", 525.2, 20)
+    ligne("intelligent sur Oracle Database 23ai", 548.1, 20)
+
+    ligne("Technologies et code source du projet :", 709.8, 10, "Arial", italique=True)
+    for i, (cle, valeur) in enumerate((("Base de données", "Oracle 23ai, PL/SQL"),
+                                       ("Backend et IA", "FastAPI, fastembed, LLM"),
+                                       ("Interface", "Flutter Web"),
+                                       ("Dépôt GitHub", "waelkrifa/revisia-bda"))):
+        ligne(cle, 729.1 + 15.5 * i, 12, x=68, largeur=250, alignement=gauche)
+        ligne(valeur, 729.1 + 15.5 * i, 12, x=394, largeur=170, alignement=gauche)
+    ligne("__________ Année Universitaire : 2026 / 2027 ___________", 813, 11, italique=True)
 
 
 def table_des_matieres(r: Rapport) -> None:
     sec = r.doc.add_section(WD_SECTION.NEW_PAGE)
-    # pied de page numéroté à partir de cette section (page de titre sans numéro)
-    sec.footer.is_linked_to_previous = False
-    p = sec.footer.paragraphs[0]
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = p.add_run("RevisIA – Bases de données avancées – page ")
-    run.font.size = Pt(8.5)
-    run.font.color.rgb = SECONDAIRE
-    champ(p, "PAGE", "2")
-    for run in p.runs:
-        run.font.size = Pt(8.5)
-    r.doc.sections[0].different_first_page_header_footer = True
+    # en-tête et pied à partir de cette section (la page de garde n'en a pas)
+    sec.header.is_linked_to_previous = sec.footer.is_linked_to_previous = False
+    sec.different_first_page_header_footer = True      # table des matières : numéro seul
+    sec.first_page_footer.is_linked_to_previous = False
+    # « Chapitre 3. Conception de la base » : STYLEREF reprend le titre courant
+    p = sec.header.paragraphs[0]
+    p.add_run("Chapitre ").font.size = Pt(11)
+    champ(p, 'STYLEREF 1', "")
+    filet(p, "bottom")
+    for pied in (sec.footer, sec.first_page_footer):
+        p = pied.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        champ(p, "PAGE", "2")
+        if pied is sec.footer:
+            filet(p, "top")
 
     p = r.doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(24)
+    p.paragraph_format.space_after = Pt(18)
     t = p.add_run("Table des matières")
     t.bold = True
-    t.font.size = Pt(16)
-    t.font.color.rgb = PRIMAIRE
+    t.font.size = Pt(20)
     champ(r.doc.add_paragraph(), r'TOC \o "1-2" \h \z \u',
           "Table des matières : clic droit puis « Mettre à jour les champs ».")
     r.saut_de_page()
@@ -675,16 +758,16 @@ OPEN v_curseur FOR v_sql USING p_embedding, p_embedding, p_document_id, p_embedd
     r.para("Le script `tests/lancer_tous_les_tests.sql` enchaîne trois scripts et affiche un "
            "récapitulatif OK/ECHEC :")
     r.puces([
-        "`test_plsql.sql` : 26 cas de bout en bout (QCM, tentative notée 75 %, SM-2 avec les "
+        "`test_plsql.sql` : 28 cas de bout en bout (QCM, tentative notée 75 %, SM-2 avec les "
         "qualités 5, 5 puis 2, ORA-20010, trigger composé sur un INSERT multi-lignes) ;",
         "`test_triggers.sql` : 14 cas ;",
         "`test_securite.sql` : 10 cas, exécutés connecté en REVISIA_APP (tables refusées par "
         "ORA-00942, bonne réponse invisible).",
     ])
-    r.para("Côté API, `backend/tests/test_api.py` compte 20 tests pytest. Ils tournent sur la vraie "
-           "base, avec un modèle de langage simulé. Résultat : **50 tests PL/SQL OK et 20 tests "
-           "API OK**.")
-    r.image("08_tests_plsql.png", 12.5, "Résultat de lancer_tous_les_tests.sql : 50 OK, 0 ECHEC")
+    r.para("Côté API, pytest exécute 39 tests : 24 sur les routes, avec la vraie base et un "
+           "modèle de langage simulé, et 15 sur la validation des réponses du modèle. Résultat : "
+           "**52 tests PL/SQL OK et 39 tests pytest OK**.")
+    r.image("08_tests_plsql.png", 9.5, "Résultat de lancer_tous_les_tests.sql : 52 OK, 0 ECHEC")
     r.para("Le script `08_performance.sql` génère un volume de test, puis mesure le temps moyen "
            "(cache chaud) et affiche le plan d'exécution de chaque requête. Le volume comprend "
            "100 étudiants, 1 000 documents, 20 000 passages vectorisés, 2 000 QCM, 20 000 "
@@ -718,7 +801,7 @@ OPEN v_curseur FOR v_sql USING p_embedding, p_embedding, p_document_id, p_embedd
     r.images_cote_a_cote([
         ("01_tableau_de_bord.png", "Tableau de bord : chiffres de v_tableau_bord, activité sur 7 jours"),
         ("02_matieres.png", "Matières : statut calculé par v_progression_matiere, zone d'import"),
-        ("03_document_fiche.png", "Fiche générée : références [p. X] en badges, passages sources"),
+        ("07_parametres.png", "Paramètres : valeurs lues dans la table PARAMETRE (pkg_admin)"),
         ("04_qcm.png", "QCM : une question à la fois, sans la bonne réponse (v_qcm_choix)"),
         ("05_revision.png", "Révision du jour : intervalles SM-2 sous chaque bouton"),
         ("06_base_de_donnees.png", "Base de données : tables, objets PL/SQL et journal (pkg_admin)"),
@@ -726,10 +809,15 @@ OPEN v_curseur FOR v_sql USING p_embedding, p_embedding, p_document_id, p_embedd
     r.para("La fiche de révision a ensuite été refondue : le modèle renvoie un JSON strict (validé par "
            "Pydantic puis par le schéma JSON d'Oracle), affiché en cartes avec un sommaire fixe, et "
            "exportable en PDF A4 (template HTML imprimé par Chromium).")
-    r.image("10_fiche_moderne.png", 15.5,
+    r.image("10_fiche_moderne.png", 11.5,
             "Nouvelle fiche : en-tête et badges, résumé mis en avant, sommaire fixe à droite")
-    r.image("11_fiche_pdf.png", 15.5,
+    r.image("11_fiche_pdf.png", 11.5,
             "Export PDF de la fiche : page de garde et page de contenu (notions lues dans v_fiche_notions)")
+
+    r.para("**Démonstration sans installation.** `docker compose up -d` démarre Oracle et un conteneur "
+           "qui regroupe l'API et l'interface. Si la base est vide, ce conteneur exécute "
+           "`99_installer_tout.sql` avec SQL*Plus, puis importe le cours d'exemple par les packages "
+           "PL/SQL. Une vidéo de démonstration se trouve dans `docs/demo/`.")
 
     # ------------------------------------------------------------------ 8
     r.titre("8. Difficultés, limites et perspectives")
@@ -748,6 +836,9 @@ OPEN v_curseur FOR v_sql USING p_embedding, p_embedding, p_document_id, p_embedd
         "**`FETCH FIRST` approché** en présence de l'index IVF (section 4.4).",
         "**Environnement :** Git Bash convertissait les chemins `/tmp` passés à `docker exec`, et un "
         "`client_identifier` vide fermait la connexion python-oracledb.",
+        "**Corrigé des QCM :** le modèle donnait parfois une mauvaise position pour la bonne réponse, "
+        "malgré une explication juste. Il recopie maintenant le texte du bon choix, et l'API en "
+        "déduit la position.",
     ])
     r.titre("8.2 Limites", 2)
     r.puces([

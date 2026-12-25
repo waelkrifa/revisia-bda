@@ -1,5 +1,9 @@
 # RevisIA – Assistant de révision intelligent
 
+![Démonstration de RevisIA](docs/demo/revisia_demo.gif)
+
+[Voir la vidéo complète (MP4)](docs/demo/revisia_demo.mp4)
+
 Projet de la matière **Bases de données avancées** – Master Professionnel Génie Logiciel, ISIMM, année 2026-2027.
 Auteur : Wael Krifa
 
@@ -11,24 +15,78 @@ RevisIA transforme un cours (PDF, Markdown ou texte) en fiches de révision, QCM
 
 Le backend Python n'écrit jamais directement dans une table : il appelle les procédures des packages et lit les vues.
 
-**Rapport du projet :** [docs/rapport_revisia.pdf](docs/rapport_revisia.pdf). Il est aussi joint à la Release v1.0.
+**Rapport du projet :** [docs/rapport_revisia.pdf](docs/rapport_revisia.pdf)
+
+---
+
+## Essayer en 3 étapes
+
+Il suffit de **[Docker Desktop](https://www.docker.com/products/docker-desktop/)** (4 Go de mémoire pour Docker, 15 Go de disque libre). Ni Python, ni Flutter, ni Oracle à installer.
+
+**1. Installer et lancer Docker Desktop**, puis ouvrir un terminal dans le dossier du projet.
+
+**2. Créer le fichier de configuration.** Il n'y a rien à remplir :
+
+```bash
+cp .env.example .env
+```
+
+**3. Démarrer :**
+
+```bash
+docker compose up -d
+```
+
+Ouvrir ensuite **http://localhost:8000/app**.
+
+Le premier démarrage prend plusieurs minutes, surtout pour télécharger les images. La base est créée, le schéma installé et le cours d'exemple « Les triggers dans Oracle » indexé automatiquement. Si la page ne répond pas encore, `docker compose logs -f api` montre l'avancement : l'application est prête à la ligne `Application startup complete`.
+
+### Comptes de test
+
+Le mot de passe est **`Revisia2026`** pour les trois.
+
+| E-mail | Rôle | Contenu |
+| --- | --- | --- |
+| `amine@revisia.tn` | ETUDIANT | À essayer en premier : 2 matières, cours d'exemple indexé, QCM passés, cartes à réviser |
+| `sarra@revisia.tn` | ETUDIANT | 2 autres matières : un étudiant ne voit pas les données d'un autre |
+| `admin@revisia.tn` | ADMIN | Modifie les paramètres et recalcule les statistiques |
+
+### Activer la vraie IA (facultatif, gratuit)
+
+Sans clé, l'application est en **mode démo** : un bandeau l'indique, et les fiches et QCM sont construits à partir des phrases du cours, sans modèle de langage. Pour utiliser une vraie IA :
+
+1. créer une clé gratuite sur **https://console.groq.com/keys** ;
+2. la coller dans le fichier `.env`, sans espace ni guillemets : `LLM_API_KEY=gsk_...` ;
+3. relancer l'API : `docker compose restart api`, puis recharger la page.
+
+### Arrêter ou recommencer
+
+| Action | Commande |
+| --- | --- |
+| Arrêter, en gardant les données | `docker compose stop` |
+| Redémarrer | `docker compose up -d` |
+| Tout effacer et repartir de zéro | `docker compose down -v` |
+| Port 8000 déjà pris | mettre `API_PORT=8080` dans `.env`, puis `docker compose up -d` |
 
 ---
 
 ## Sommaire
 
-1. [Captures d'écran](#captures-décran)
-2. [Architecture](#architecture)
-3. [Modèle de données](#modèle-de-données)
-4. [Objets PL/SQL](#objets-plsql)
-5. [Installation pas à pas](#installation-pas-à-pas)
-6. [Lancer le projet](#lancer-le-projet)
+**Pour essayer :** [Essayer en 3 étapes](#essayer-en-3-étapes) · [Comptes de test](#comptes-de-test) · [Activer la vraie IA](#activer-la-vraie-ia-facultatif-gratuit) · [Captures d'écran](#captures-décran)
+
+**Pour comprendre et développer :**
+
+1. [Architecture](#architecture)
+2. [Modèle de données](#modèle-de-données)
+3. [Objets PL/SQL](#objets-plsql)
+4. [Installation pour le développement](#installation-pour-le-développement)
+5. [Lancer le projet en développement](#lancer-le-projet-en-développement)
+6. [Démo Docker : fonctionnement](#démo-docker--fonctionnement)
 7. [Fiche de révision et export PDF](#fiche-de-révision-et-export-pdf)
 8. [Partager une démo](#partager-une-démo)
 9. [Variables du fichier .env](#variables-du-fichier-env)
-10. [Comptes de test](#comptes-de-test)
-11. [Tests et performance](#tests-et-performance)
-12. [Structure du dépôt](#structure-du-dépôt)
+10. [Tests et performance](#tests-et-performance)
+11. [Structure du dépôt](#structure-du-dépôt)
 
 ---
 
@@ -37,14 +95,12 @@ Le backend Python n'écrit jamais directement dans une table : il appelle les pr
 | Tableau de bord | Matières et import |
 | --- | --- |
 | ![Tableau de bord](docs/captures/01_tableau_de_bord.png) | ![Matières](docs/captures/02_matieres.png) |
-| **Document : fiche avec citations [p. X] et passages sources** | **QCM : une question à la fois** |
-| ![Document](docs/captures/03_document_fiche.png) | ![QCM](docs/captures/04_qcm.png) |
-| **Révision du jour (SM-2)** | **Base de données : tables, objets PL/SQL, journal** |
-| ![Révision](docs/captures/05_revision.png) | ![Base de données](docs/captures/06_base_de_donnees.png) |
-| **Paramètres (stockés dans Oracle)** | **Connexion** |
-| ![Paramètres](docs/captures/07_parametres.png) | ![Connexion](docs/captures/00_connexion.png) |
 | **Fiche de révision structurée (sommaire fixe)** | **Export PDF de la fiche** |
 | ![Fiche](docs/captures/10_fiche_moderne.png) | ![PDF](docs/captures/11_fiche_pdf.png) |
+| **QCM : une question à la fois** | **Révision du jour (SM-2)** |
+| ![QCM](docs/captures/04_qcm.png) | ![Révision](docs/captures/05_revision.png) |
+| **Base de données : tables, objets PL/SQL, journal** | **Paramètres (stockés dans Oracle)** |
+| ![Base de données](docs/captures/06_base_de_donnees.png) | ![Paramètres](docs/captures/07_parametres.png) |
 
 Résultats des tests PL/SQL et démonstration de la table mutante :
 
@@ -172,7 +228,9 @@ Tous ces objets sont créés par `database/99_installer_tout.sql`.
 
 ---
 
-## Installation pas à pas
+## Installation pour le développement
+
+Pour simplement essayer l'application, voir [Essayer en 3 étapes](#essayer-en-3-étapes). Cette section sert à modifier le code.
 
 ### 1. Prérequis
 
@@ -186,13 +244,13 @@ Le script `scripts/verifier_machine.ps1` (Windows) ou `scripts/verifier_machine.
 ### 2. Configuration
 
 ```bash
-cp .env.example .env      # puis remplir les mots de passe (voir « Variables du fichier .env »)
+cp .env.example .env      # valeurs d'exemple utilisables telles quelles en local
 ```
 
 ### 3. Base Oracle
 
 ```bash
-docker compose up -d                  # la première fois : 2 à 5 minutes
+docker compose up -d oracle           # sans le conteneur api ; la première fois : 2 à 5 minutes
 docker compose logs -f oracle         # attendre « DATABASE IS READY TO USE! »
 ```
 
@@ -249,7 +307,7 @@ flutter run -d chrome --web-port 5000
 
 ---
 
-## Lancer le projet
+## Lancer le projet en développement
 
 Une fois l'installation faite, trois scripts suffisent au quotidien :
 
@@ -272,6 +330,30 @@ Une fois l'installation faite, trois scripts suffisent au quotidien :
 
 ---
 
+## Démo Docker : fonctionnement
+
+`docker-compose.yml` définit deux services :
+- `oracle` : Oracle 23ai Free, avec ses données dans un volume ;
+- `api` ([backend/Dockerfile](backend/Dockerfile)) : FastAPI, l'interface Flutter précompilée (`backend/web`), le modèle d'embeddings, Chromium pour les PDF et SQL*Plus.
+
+Au démarrage, `api` attend qu'Oracle soit « healthy », puis lance [backend/app/installation.py](backend/app/installation.py) :
+- **base vide** : exécution de `99_installer_tout.sql` avec SQL*Plus, import du cours d'exemple par les mêmes packages que l'interface, puis reconstruction de l'index vectoriel ;
+- **base déjà installée** : rien n'est modifié ;
+- **installation interrompue** : elle est reprise à zéro.
+
+Le `.env` est monté en lecture seule dans le conteneur : il n'est jamais copié dans l'image, et un simple `restart` suffit pour prendre en compte une nouvelle clé.
+
+Après une modification du code :
+
+```bash
+.\scripts\construire_web.ps1          # si frontend/ a changé : recompile vers backend/web
+docker compose up -d --build api
+```
+
+Les scripts de développement (`demarrer`, `partager`) ne lancent que le service `oracle`. Le conteneur `api` et l'API de développement utilisent le même port 8000 : arrêter l'un avant de lancer l'autre (`docker compose stop api`).
+
+---
+
 ## Fiche de révision et export PDF
 
 Le modèle renvoie la fiche en **JSON strict** (prompt `backend/app/prompts/fiche.txt`) : titre, résumé, objectifs, notions, sections, comparaison, exemple de code, pièges, « à retenir » et mini-quiz, chaque élément avec sa page source. La réponse est validée par Pydantic (`FicheStructuree`) avec une seconde tentative si elle est invalide, puis par le schéma JSON de la contrainte `ck_fiche_json` dans Oracle. Le générateur factice (mode démo) produit le même format.
@@ -287,7 +369,7 @@ Dans l'onglet Fiche, la fiche s'affiche en cartes : résumé mis en avant, objec
 Pour faire tester l'interface depuis un autre PC sans rien y installer, `scripts/partager.ps1` ouvre un lien public temporaire avec un tunnel Cloudflare (Quick Tunnel, sans compte) :
 
 ```powershell
-.\scriptsrreter.ps1     # libère le port 8000 si l'API de développement tourne
+.\scripts\arreter.ps1     # libère le port 8000 si l'API de développement tourne
 .\scripts\partager.ps1    # Ctrl+C pour arrêter le partage
 ```
 
@@ -319,29 +401,12 @@ Le fichier `.env` est ignoré par Git. Le modèle est `.env.example`.
 | --- | --- |
 | `ORACLE_PASSWORD` | Mot de passe SYS/SYSTEM du conteneur Oracle |
 | `APP_USER`, `APP_USER_PASSWORD` | Schéma propriétaire des objets (`REVISIA`) et son mot de passe |
-| `DB_HOST`, `DB_PORT`, `DB_SERVICE` | Connexion du backend (`localhost`, `1521`, `FREEPDB1`) |
+| `DB_HOST`, `DB_PORT`, `DB_SERVICE` | Connexion du backend (`localhost`, `1521`, `FREEPDB1`) ; `docker-compose.yml` remplace l'hôte et le port dans le conteneur `api` |
 | `DB_USER`, `DB_PASSWORD` | Compte du backend (`REVISIA_APP`) ; ce mot de passe est appliqué par `07_vues_recherche_securite.sql` |
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | API compatible OpenAI (Groq : `https://api.groq.com/openai/v1`, modèle `openai/gpt-oss-120b`). Clé vide = mode démo |
 | `EMBEDDING_MODEL` | Modèle d'embeddings (`sentence-transformers/all-MiniLM-L6-v2`, 384 dimensions) |
 | `JWT_SECRET` | Clé de signature des jetons de connexion (longue et aléatoire) |
-| `API_PORT` | Port de l'API (8000) |
-
----
-
-## Comptes de test
-
-Ces comptes sont créés par `02_donnees_test.sql`. Le mot de passe est **`Revisia2026`** pour les trois.
-
-| E-mail | Rôle | Contenu |
-| --- | --- | --- |
-| `amine@revisia.tn` | ETUDIANT | 2 matières, documents indexés, QCM passés, cartes dues, historique de révision |
-| `sarra@revisia.tn` | ETUDIANT | 2 autres matières, ce qui permet de vérifier qu'un étudiant ne voit pas les données d'un autre |
-| `admin@revisia.tn` | ADMIN | Peut modifier les paramètres et recalculer les statistiques |
-
-Pour une démonstration complète :
-1. connectez-vous avec Amine ;
-2. importez `docs/exemple_cours.md` (cours de 3 pages sur les triggers Oracle) depuis l'écran Matières ;
-3. ouvrez le document, puis générez une fiche, un QCM et une explication.
+| `API_PORT` | Port de la démo Docker (8000) |
 
 ---
 
@@ -360,7 +425,7 @@ sqlplus REVISIA/<APP_USER_PASSWORD>@FREEPDB1 @tests/lancer_tous_les_tests.sql "<
 | `tests/test_triggers.sql` | Chaque trigger, et la démonstration ORA-04091 : trigger simple contre trigger composé |
 | `tests/test_securite.sql` | Connecté en `REVISIA_APP` : vues accessibles, tables refusées (ORA-00942), bonne réponse invisible |
 
-Tests API : 35 tests pytest (dont la route PDF et le schéma de la fiche). Ils tournent sur la vraie base, avec un LLM simulé.
+Tests API : 39 tests pytest (dont la route PDF et le schéma de la fiche). Ils tournent sur la vraie base, avec un LLM simulé.
 
 ```bash
 cd backend
@@ -383,8 +448,8 @@ Les mesures de performance sont dans [docs/performance.md](docs/performance.md),
 
 ```
 database/   scripts SQL numérotés, tests PL/SQL (database/tests)
-backend/    API FastAPI (app/routers, app/services, app/prompts), tests pytest
+backend/    API FastAPI (app/routers, app/services, app/prompts), Dockerfile, interface précompilée (web), tests pytest
 frontend/   application Flutter Web (lib/core, lib/models, lib/services, lib/screens, lib/widgets)
-docs/       rapport, modèle de données, mesures, captures, résultats des tests, cours d'exemple
-scripts/    vérification de la machine, lancement, arrêt, réinitialisation, captures
+docs/       rapport, modèle de données, mesures, captures, vidéo de démo, résultats des tests, cours d'exemple
+scripts/    vérification de la machine, lancement, arrêt, réinitialisation, build web, captures, vidéo
 ```

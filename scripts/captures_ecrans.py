@@ -1,9 +1,8 @@
 """Captures d'écran des 7 écrans de RevisIA avec Playwright (Chromium),
 plus deux images des résultats des tests PL/SQL (docs/resultats/).
 
-Prérequis : API sur http://localhost:8000 et application web sur
-http://localhost:5000 (scripts/demarrer.ps1, ou flutter build web servi
-par « python -m http.server 5000 »).
+Prérequis : démo Docker lancée (docker compose up -d), avec une fiche et un
+QCM générés sur le cours d'exemple. REVISIA_URL change l'adresse.
 
     pip install playwright
     python -m playwright install chromium
@@ -15,14 +14,15 @@ localStorage, là où shared_preferences le cherche (clé « flutter.<nom> »).
 """
 import html
 import json
+import os
 import sys
 import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-API = "http://localhost:8000"
-WEB = "http://localhost:5000"
+API = os.getenv("REVISIA_URL", "http://localhost:8000")
+WEB = f"{API}/app"   # interface servie par l'API
 RACINE = Path(__file__).resolve().parents[1]
 SORTIE = Path(sys.argv[1]) if len(sys.argv) > 1 else RACINE / "docs" / "captures"
 RESULTATS_TESTS = RACINE / "docs" / "resultats" / "lancer_tous_les_tests.txt"
@@ -103,7 +103,7 @@ def main() -> None:
     ecrans = [
         ("01_tableau_de_bord", "/"),
         ("02_matieres", "/matieres"),
-        ("03_document_fiche", f"/documents/{doc['document_id']}"),
+        ("10_fiche_moderne", f"/documents/{doc['document_id']}"),
         ("04_qcm", f"/qcm/{qcms[0]['qcm_id']}"),
         ("05_revision", "/revision"),
         ("06_base_de_donnees", "/base"),
