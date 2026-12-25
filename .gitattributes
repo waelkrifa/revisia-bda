@@ -12,3 +12,11 @@
 *.jpg binary
 *.pdf binary
 *.docx binary
+*.ttf binary
+*.otf binary
+*.wasm binary
+*.gif binary
+*.mp4 binary
+
+# Interface compilée : générée, à ne pas convertir ni afficher dans les diffs
+backend/web/** -text -diff linguist-generated

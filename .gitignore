@@ -27,6 +27,18 @@ oradata/
 # Modèles téléchargés
 backend/models/
 
+# Documents de travail (modèle de rapport fourni)
+docs/modele/
+
+# Caches et fichiers temporaires
+.cache/
+.mypy_cache/
+.ruff_cache/
+*.tmp
+*.bak
+~$*
+*.webm
+
 # Éditeurs et système
 .vscode/
 .idea/
