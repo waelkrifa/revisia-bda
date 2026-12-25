@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 
 class Schema(BaseModel):
@@ -238,8 +238,11 @@ class Explication(Schema):
 class QuestionGeneree(Schema):
     enonce: str = Field(min_length=5, max_length=1000)
     choix: list[str] = Field(min_length=4, max_length=4)
-    index_correct: int = Field(ge=0, le=3)
     explication: str = Field(min_length=3)
+    # Le modèle recopie le bon choix : il se trompait parfois en donnant sa
+    # position, avec une explication pourtant juste. L'index en est déduit.
+    bonne_reponse: str | None = None
+    index_correct: int | None = Field(default=None, ge=0, le=3)
     chunk_id: int | None = None
 
     @field_validator("choix")
@@ -249,6 +252,24 @@ class QuestionGeneree(Schema):
         if any(not c for c in v) or len(set(v)) != 4:
             raise ValueError("4 choix non vides et distincts attendus")
         return v
+
+    @field_validator("explication")
+    @classmethod
+    def sans_identifiant(cls, v: str) -> str:
+        # l'identifiant interne du passage, parfois recopié : « (id=37) »
+        return re.sub(r"\s*[(\[]id\s*=\s*\d+[)\]]", "", v)
+
+    @model_validator(mode="after")
+    def situer_bonne_reponse(self):
+        if self.bonne_reponse is not None:
+            cible = self.bonne_reponse.strip()[:500].casefold()
+            positions = [i for i, c in enumerate(self.choix) if c.casefold() == cible]
+            if len(positions) != 1:
+                raise ValueError("bonne_reponse doit recopier exactement un des 4 choix")
+            self.index_correct = positions[0]
+        elif self.index_correct is None:
+            raise ValueError("bonne_reponse est obligatoire")
+        return self
 
 
 class QcmGenere(Schema):

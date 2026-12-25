@@ -8,16 +8,17 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans Markdown autour, au format e
   "sous_titre": "une ligne qui situe le sujet",
   "resume": "3 à 4 phrases qui donnent l'essentiel du cours",
   "objectifs": ["ce que l'étudiant doit savoir faire après la fiche, commençant par un verbe"],
+  "a_retenir": ["phrase courte"],
   "notions": [{"terme": "terme du cours", "definition": "définition en une ou deux phrases", "page": 3}],
   "sections": [{"titre": "thème", "points": [{"texte": "une idée essentielle", "page": 3}]}],
   "comparaison": {"titre": "titre du tableau", "colonnes": ["Critère", "A", "B"], "lignes": [["...", "...", "..."]], "page": 4},
   "exemple": {"titre": "titre de l'exemple", "langage": "sql", "code": "code tiré du cours", "explication": "ce que montre l'exemple", "page": 5},
   "pieges": [{"texte": "erreur fréquente ou confusion à éviter", "page": 2}],
-  "a_retenir": ["phrase courte"],
   "mini_quiz": [{"question": "question de cours", "reponse": "réponse courte", "page": 2}]
 }
 
 Règles :
+- "a_retenir" se remplit juste après "objectifs", au premier niveau de l'objet.
 - L'objet contient TOUJOURS les 11 clés ci-dessus, dans cet ordre, jusqu'à "mini_quiz" inclus (null seulement pour "comparaison" et "exemple").
 - "page" est toujours un nombre entier : la page du passage qui justifie l'élément. Chaque notion, point, piège et question cite sa page.
 - N'invente rien : si une information n'est pas dans les passages, ne l'écris pas.

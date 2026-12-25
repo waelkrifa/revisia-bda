@@ -76,3 +76,27 @@ def test_markdown_et_utilitaires_pdf():
     html = rendu.html_fiche(f, [{"TERME": "Index B-tree", "DEFINITION": "Arbre", "NUM_PAGE": 1}],
                             "BD", "Cours", __import__("datetime").datetime(2026, 12, 24))
     assert "24 décembre 2026" in html and "@font-face" in html
+
+
+# --- QCM : la bonne réponse est donnée par son texte ---------------------------
+def _question(**champs):
+    from app.schemas import QuestionGeneree
+    return QuestionGeneree.model_validate({
+        "enonce": "Que contient un trigger ?", "choix": ["Un index", "Un bloc PL/SQL", "Une vue", "Un rôle"],
+        "explication": "Un trigger est un bloc PL/SQL [p. 1]", **champs})
+
+
+def test_qcm_index_deduit_du_texte():
+    # l'index donné par le modèle (faux) ne l'emporte pas sur le texte recopié
+    assert _question(bonne_reponse="un bloc PL/SQL ", index_correct=3).index_correct == 1
+
+
+def test_qcm_identifiant_retire_de_l_explication():
+    q = _question(bonne_reponse="Une vue", explication="C'est écrit [p. 1] (id=37).")
+    assert q.explication == "C'est écrit [p. 1]."
+
+
+@pytest.mark.parametrize("champs", [{}, {"bonne_reponse": "Une séquence"}])
+def test_qcm_bonne_reponse_introuvable(champs):
+    with pytest.raises(ValidationError):
+        _question(**champs)

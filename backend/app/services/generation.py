@@ -59,7 +59,12 @@ def fiche_en_markdown(f: FicheStructuree) -> str:
 def _demander_fiche(doc: dict, passages: list[dict]) -> FicheStructuree:
     if get_config().mode_demo:
         return FicheStructuree.model_validate(llm_factice.fiche(doc["TITRE"], passages))
-    demande = f"Document : {doc['TITRE']}\n\nPassages :\n{_contexte(passages)}"
+    # rappel des clés placé en dernier : sur une longue réponse, le modèle
+    # oublie sinon parfois une clé
+    cles = ", ".join(FicheStructuree.model_fields)
+    demande = (f"Document : {doc['TITRE']}\n\nPassages :\n{_contexte(passages)}\n\n"
+               f"L'objet JSON doit contenir toutes ces clés, au premier niveau : {cles}.")
+    log.info("Génération de la fiche du document %s", doc["DOCUMENT_ID"])
     erreur = None
     # même principe que le QCM : un essai, puis un second avec l'erreur
     # de validation renvoyée au modèle pour qu'il la corrige

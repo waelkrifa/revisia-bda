@@ -9,7 +9,11 @@ import 'session.dart';
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(BaseOptions(
     baseUrl: apiUrl,
-    connectTimeout: const Duration(seconds: 10),
+    // Sur le web, Dio compte dans connectTimeout l'attente de la réponse, et
+    // pas seulement la connexion : à 10 s, les générations longues (fiche,
+    // QCM, PDF) étaient annulées. Une API arrêtée est signalée aussitôt par
+    // connectionError, sans attendre ce délai.
+    connectTimeout: const Duration(seconds: 120),
     receiveTimeout: const Duration(seconds: 120),
   ));
   dio.interceptors.add(InterceptorsWrapper(

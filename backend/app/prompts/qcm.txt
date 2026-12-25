@@ -7,8 +7,8 @@ Réponds avec un objet JSON strict, sans texte autour, de la forme :
     {
       "enonce": "question claire, une seule bonne réponse",
       "choix": ["choix A", "choix B", "choix C", "choix D"],
-      "index_correct": 0,
       "explication": "pourquoi la bonne réponse est juste, en citant la page [p. X]",
+      "bonne_reponse": "texte du choix correct, recopié à l'identique",
       "chunk_id": 123
     }
   ]
@@ -16,7 +16,7 @@ Réponds avec un objet JSON strict, sans texte autour, de la forme :
 
 Règles :
 - Exactement {nb_questions} questions, de difficulté {difficulte}.
-- Exactement 4 choix distincts par question ; index_correct est la position (0 à 3) du seul choix correct.
+- Exactement 4 choix distincts par question ; bonne_reponse est la copie exacte du seul choix correct, celui que l'explication justifie.
 - Les mauvais choix sont plausibles mais faux d'après le cours.
 - chunk_id est l'identifiant du passage qui justifie la réponse (valeur « id » donnée avec chaque passage).
 - Varie la position de la bonne réponse.

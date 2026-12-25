@@ -76,7 +76,7 @@ class Api {
   /// PDF de la fiche : octets et nom de fichier (en-tête Content-Disposition).
   Future<(List<int>, String)> pdfFiche(int ficheId) async {
     final r = await _dio.get<List<int>>('/fiches/$ficheId/pdf',
-        options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(seconds: 90)));
+        options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(seconds: 120)));
     final disposition = r.headers.value('content-disposition') ?? '';
     final nom = RegExp(r'filename="([^"]+)"').firstMatch(disposition)?.group(1) ?? 'Fiche_$ficheId.pdf';
     return (r.data ?? <int>[], nom);

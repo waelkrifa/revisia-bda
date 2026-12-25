@@ -1,5 +1,4 @@
 """Inscription et connexion."""
-import oracledb
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import db
